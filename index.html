@@ -7,19 +7,29 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Language Buddy">
-<meta name="theme-color" content="#075e54">
+<meta name="theme-color" content="#ac90e7">
 <title>Language Buddy</title>
 <style>
+  /* Accent palettes: --a = pastel accent, --a-deep = readable text shade on light
+     backgrounds, --a-soft / --a-soft-dark = my message bubbles (light / dark mode) */
+  :root, :root[data-accent="lavender"] { --a: #ac90e7; --a-deep: #774cd2; --a-soft: #e6ddf8; --a-soft-dark: #382956; }
+  :root[data-accent="coral"]    { --a: #f99389; --a-deep: #ba3b2f; --a-soft: #fcdcd9; --a-soft-dark: #562d29; }
+  :root[data-accent="mint"]     { --a: #80e8cc; --a-deep: #1d755d; --a-soft: #dcf9f1; --a-soft-dark: #29564a; }
+  :root[data-accent="yellow"]   { --a: #eadd83; --a-deep: #756a1d; --a-soft: #f9f5dc; --a-soft-dark: #565029; }
+  :root[data-accent="peach"]    { --a: #dfb196; --a-deep: #9b572f; --a-soft: #f5e8e0; --a-soft-dark: #563a29; }
+  :root[data-accent="orchid"]   { --a: #dc90e7; --a-deep: #a82eba; --a-soft: #f4ddf8; --a-soft-dark: #502956; }
+
   :root {
     --bg: #efeae2;
-    --header: #075e54;
-    --header-fg: #fff;
-    --me: #d9fdd3;
+    --header: var(--a);
+    --header-fg: #111b21;
+    --me: var(--a-soft);
     --them: #ffffff;
     --text: #111b21;
     --muted: #667781;
-    --accent: #00a884;
-    --accent-fg: #fff;
+    --accent: var(--a);
+    --accent-text: var(--a-deep);
+    --accent-fg: #111b21;
     --composer: #f0f2f5;
     --input: #ffffff;
     --card: #ffffff;
@@ -34,7 +44,8 @@
       --bg: #0b141a;
       --header: #202c33;
       --header-fg: #e9edef;
-      --me: #005c4b;
+      --me: var(--a-soft-dark);
+      --accent-text: var(--a);
       --them: #202c33;
       --text: #e9edef;
       --muted: #8696a0;
@@ -79,7 +90,7 @@
     flex: none; width: 42px; height: 42px; border: 0; border-radius: 50%;
     background: transparent; display: grid; place-items: center;
   }
-  .icon-btn:active { background: rgba(255,255,255,.15); }
+  .icon-btn:active { background: color-mix(in srgb, currentColor 15%, transparent); }
   .icon-btn svg { width: 24px; height: 24px; fill: currentColor; }
 
   /* ---------- Messages ---------- */
@@ -134,7 +145,7 @@
     background: var(--accent); color: var(--accent-fg); font-weight: 600;
   }
   .btn:disabled { opacity: .5; }
-  .btn.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+  .btn.secondary { background: transparent; color: var(--accent-text); border: 1px solid var(--accent); }
 
   /* ---------- Composer ---------- */
   footer {
@@ -174,9 +185,9 @@
   }
   .intro { color: var(--muted); font-size: 15px; margin: 0 0 14px; }
   .field { background: var(--card); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; box-shadow: var(--shadow); }
-  .field label { display: block; font-size: 13px; font-weight: 600; color: var(--accent); margin-bottom: 6px; text-transform: uppercase; letter-spacing: .03em; }
+  .field > label { display: block; font-size: 13px; font-weight: 600; color: var(--accent-text); margin-bottom: 6px; text-transform: uppercase; letter-spacing: .03em; }
   .field .hint { font-size: 13px; color: var(--muted); margin-top: 6px; }
-  .field .hint a { color: var(--accent); }
+  .field .hint a { color: var(--accent-text); }
   .field input, .field select, .field textarea {
     width: 100%; border: 1px solid var(--border); border-radius: 8px;
     padding: 10px; background: var(--input); color: var(--text);
@@ -190,6 +201,12 @@
   .key-row { display: flex; gap: 6px; }
   .key-row input { flex: 1; min-width: 0; font-family: ui-monospace, Menlo, monospace; font-size: 15px; }
   .key-row button { flex: none; border: 1px solid var(--border); background: var(--input); border-radius: 8px; padding: 0 12px; font-size: 14px; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 14px; padding: 4px 0; }
+  .swatch { position: relative; display: flex; cursor: pointer; }
+  .swatch input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
+  .swatch span { display: block; width: 40px; height: 40px; border-radius: 50%; background: var(--c); }
+  .swatch input:checked + span { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--text); }
+  .swatch input:focus-visible + span { outline: 2px dashed var(--text); outline-offset: 6px; }
   .actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; margin-top: 4px; }
   .actions .btn { min-width: 120px; }
   .form-error { color: var(--danger); font-size: 14px; margin: 0 0 10px; min-height: 1em; }
@@ -270,6 +287,18 @@
       </select>
     </div>
 
+    <div class="field">
+      <label id="f-accent-label">Color</label>
+      <div class="swatches" role="radiogroup" aria-labelledby="f-accent-label">
+        <label class="swatch"><input type="radio" name="accent" value="lavender" aria-label="Purple"><span style="--c:#ac90e7"></span></label>
+        <label class="swatch"><input type="radio" name="accent" value="coral" aria-label="Red"><span style="--c:#f99389"></span></label>
+        <label class="swatch"><input type="radio" name="accent" value="mint" aria-label="Green"><span style="--c:#80e8cc"></span></label>
+        <label class="swatch"><input type="radio" name="accent" value="yellow" aria-label="Yellow"><span style="--c:#eadd83"></span></label>
+        <label class="swatch"><input type="radio" name="accent" value="peach" aria-label="Orange"><span style="--c:#dfb196"></span></label>
+        <label class="swatch"><input type="radio" name="accent" value="orchid" aria-label="Pink"><span style="--c:#dc90e7"></span></label>
+      </div>
+    </div>
+
     <p class="form-error" id="form-error"></p>
     <div class="actions">
       <button type="button" class="btn secondary" id="settings-reset">Reset</button>
@@ -306,6 +335,9 @@ The current state of our conversation follows as alternating messages between me
     English: { flag: '🇬🇧', title: 'English Buddy', hello: 'Hello!' },
     German:  { flag: '🇩🇪', title: 'Deutsch-Buddy', hello: 'Hallo!' },
   };
+
+  const ACCENTS = ['lavender', 'coral', 'mint', 'yellow', 'peach', 'orchid'];
+  const DEFAULT_ACCENT = 'lavender';
 
   // ---------- Storage ----------
   function setCookie(name, value, days) {
@@ -468,6 +500,12 @@ The current state of our conversation follows as alternating messages between me
     document.documentElement.lang = settings?.lang === 'German' ? 'de' : 'en';
     inputEl.lang = document.documentElement.lang;
   }
+  function applyAccent(name) {
+    const accent = ACCENTS.includes(name) ? name : DEFAULT_ACCENT;
+    document.documentElement.dataset.accent = accent;
+    const header = getComputedStyle(document.documentElement).getPropertyValue('--header').trim();
+    document.querySelector('meta[name="theme-color"]').content = header;
+  }
   function setStatus(text) { statusEl.textContent = text; }
   function updateSendButton() {
     sendBtn.disabled = busy || !inputEl.value.trim();
@@ -612,6 +650,9 @@ The current state of our conversation follows as alternating messages between me
     f.reason.value = s.reason ?? '';
     f.topics.value = s.topics ?? '';
     f.time.value = String(s.time || 10);
+    const accent = ACCENTS.includes(s.accent) ? s.accent : DEFAULT_ACCENT;
+    form.elements.accent.value = accent;
+    applyAccent(accent);
   }
 
   function openSettings(firstRun) {
@@ -629,6 +670,7 @@ The current state of our conversation follows as alternating messages between me
   }
   function closeSettings() {
     if (!settings) return; // first setup must be completed
+    applyAccent(settings.accent); // undo an unsaved color preview
     settingsEl.classList.remove('open');
   }
 
@@ -638,6 +680,10 @@ The current state of our conversation follows as alternating messages between me
     const show = f.key.type === 'password';
     f.key.type = show ? 'text' : 'password';
     $('f-key-toggle').textContent = show ? 'Hide' : 'Show';
+  });
+  // Preview the color right away; it is only stored when Save is pressed
+  form.addEventListener('change', e => {
+    if (e.target.name === 'accent') applyAccent(e.target.value);
   });
   // Reset the form to defaults; nothing is stored until Save is pressed
   $('settings-reset').addEventListener('click', () => {
@@ -660,15 +706,20 @@ The current state of our conversation follows as alternating messages between me
       reason: f.reason.value.trim(),
       topics: f.topics.value.trim(),
       time: Number(f.time.value),
+      accent: form.elements.accent.value || DEFAULT_ACCENT,
     };
     saveSettings(settings);
+    applyAccent(settings.accent);
     applyHeader();
     if (langChanged || !conversation.length) renderAll();
     settingsEl.classList.remove('open');
   });
 
   // ---------- Init ----------
+  applyAccent(settings?.accent);
   applyHeader();
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () =>
+    applyAccent(document.documentElement.dataset.accent));
   renderAll();
   updateSendButton();
   if (!settings) openSettings(true);
