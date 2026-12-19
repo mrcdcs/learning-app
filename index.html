@@ -114,6 +114,27 @@
     float: right; margin: 6px 0 -4px 10px; font-size: 11px; color: var(--muted);
     white-space: nowrap; user-select: none;
   }
+  .msg .meta {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    margin: 2px -4px -4px -5px;
+  }
+  .msg .meta .time { float: none; margin: 0; }
+  .speak {
+    flex: none; width: 30px; height: 30px; margin: -2px 0; border: 0; border-radius: 50%; padding: 0;
+    background: transparent; color: var(--muted); display: grid; place-items: center;
+  }
+  .speak:active { background: color-mix(in srgb, currentColor 15%, transparent); }
+  .speak svg { width: 19px; height: 19px; fill: currentColor; }
+  .speak .i-stop, .speak .spin { display: none; }
+  .speak[data-state="playing"] { color: var(--accent-text); }
+  .speak[data-state="playing"] .i-play { display: none; }
+  .speak[data-state="playing"] .i-stop { display: block; }
+  .speak[data-state="loading"] .i-play { display: none; }
+  .speak[data-state="loading"] .spin {
+    display: block; width: 16px; height: 16px; border-radius: 50%;
+    border: 2px solid currentColor; border-right-color: transparent; animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
   .msg code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; background: rgba(127,127,127,.15); padding: 0 3px; border-radius: 3px; }
   @keyframes pop { from { transform: scale(.96); opacity: 0; } to { transform: none; opacity: 1; } }
 
@@ -295,6 +316,17 @@
     </div>
 
     <div class="field">
+      <label for="f-speed">Reading speed</label>
+      <select id="f-speed">
+        <option value="0.6">Very slow</option>
+        <option value="0.75" selected>Slow</option>
+        <option value="0.9">Medium</option>
+        <option value="1">Normal</option>
+      </select>
+      <div class="hint">Press 🔊 under a message to hear it.</div>
+    </div>
+
+    <div class="field">
       <label id="f-accent-label">Color</label>
       <div class="swatches" role="radiogroup" aria-labelledby="f-accent-label">
         <label class="swatch"><input type="radio" name="accent" value="lavender" aria-label="Purple"><span style="--c:#ac90e7"></span></label>
@@ -325,6 +357,11 @@
   const CONVERSATION_KEY = 'lb_conversation'; // localStorage
   const MAX_CONTEXT_MESSAGES = 60;           // most recent messages sent to the model
   const REQUEST_TIMEOUT_MS = 120000;
+  const TTS_URL = 'https://openrouter.ai/api/v1/audio/speech';
+  const TTS_MODEL = 'fish-audio/s3-pro:free';
+  const TTS_TIMEOUT_MS = 60000;
+  const SPEEDS = [0.6, 0.75, 0.9, 1];        // model accepts 0.5–2
+  const DEFAULT_SPEED = 0.75;                // "Slow"
 
   const DEFAULT_PROMPT =
 `I'm learning [LEARNING_LANG]. My native language is [LEARNING_NATIVE]. My Level is beginner. I'm interested in [LEARNING_TOPICS]. I'm learning because [LEARNING_REASON]. I have about [LEARNING_TIME] minutes time per day for a conversation.
@@ -449,7 +486,18 @@ The current state of our conversation follows as alternating messages between me
   function messageEl(m) {
     const el = document.createElement('div');
     el.className = 'msg ' + m.role;
-    el.innerHTML = formatText(m.content) + `<span class="time">${escapeHtml(formatTime(m.ts))}</span>`;
+    const time = `<span class="time">${escapeHtml(formatTime(m.ts))}</span>`;
+    if (m.role !== 'assistant') {
+      el.innerHTML = formatText(m.content) + time;
+      return el;
+    }
+    el.innerHTML = formatText(m.content) +
+      `<div class="meta"><button type="button" class="speak" data-state="idle" aria-label="Read out loud" title="Read out loud">` +
+      `<svg class="i-play" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>` +
+      `<svg class="i-stop" viewBox="0 0 24 24"><path d="M7 7h10v10H7z"/></svg><span class="spin"></span>` +
+      `</button>${time}</div>`;
+    const btn = el.querySelector('.speak');
+    btn.addEventListener('click', () => toggleSpeak(m, btn));
     return el;
   }
   function scrollToBottom() {
@@ -467,6 +515,7 @@ The current state of our conversation follows as alternating messages between me
     messagesEl.appendChild(el);
   }
   function renderAll() {
+    stopSpeaking();
     messagesEl.innerHTML = '';
     if (!conversation.length) { renderEmpty(); return; }
     const frag = document.createDocumentFragment();
@@ -490,12 +539,12 @@ The current state of our conversation follows as alternating messages between me
   }
   function hideTyping() { $('typing')?.remove(); }
   function clearErrors() { messagesEl.querySelectorAll('.error').forEach(e => e.remove()); }
-  function showError(text) {
+  function showError(text, retry = respond) {
     clearErrors();
     const el = document.createElement('div');
     el.className = 'error';
     el.innerHTML = `${escapeHtml(text)}<button type="button">Try again</button>`;
-    el.querySelector('button').addEventListener('click', () => { el.remove(); respond(); });
+    el.querySelector('button').addEventListener('click', () => { el.remove(); retry(); });
     messagesEl.appendChild(el);
     scrollToBottom();
   }
@@ -531,6 +580,14 @@ The current state of our conversation follows as alternating messages between me
       key in values ? String(values[key]) : match) + CONTEXT_NOTE;
   }
 
+  function apiError(status, data) {
+    if (data?.error?.message) console.warn('OpenRouter error:', data.error.message);
+    if (status === 401) return new Error('Your key is not right. Please check it in Settings (⚙️).');
+    if (status === 402) return new Error('You have no money left on OpenRouter.');
+    if (status === 429) return new Error('Too many messages. Please wait a little. Then try again.');
+    return new Error(`Something went wrong (error ${status}). Please try again.`);
+  }
+
   async function callModel(history) {
     const messages = [
       { role: 'system', content: buildSystemPrompt(settings) },
@@ -563,13 +620,7 @@ The current state of our conversation follows as alternating messages between me
     }
 
     const data = await res.json().catch(() => null);
-    if (!res.ok) {
-      if (res.status === 401) throw new Error('Your key is not right. Please check it in Settings (⚙️).');
-      if (res.status === 402) throw new Error('You have no money left on OpenRouter.');
-      if (res.status === 429) throw new Error('Too many messages. Please wait a little. Then try again.');
-      if (data?.error?.message) console.warn('OpenRouter error:', data.error.message);
-      throw new Error(`Something went wrong (error ${res.status}). Please try again.`);
-    }
+    if (!res.ok) throw apiError(res.status, data);
     if (data?.error) {
       console.warn('OpenRouter error:', data.error.message);
       throw new Error('Something went wrong. Please try again.');
@@ -577,6 +628,114 @@ The current state of our conversation follows as alternating messages between me
     const content = data?.choices?.[0]?.message?.content;
     if (typeof content !== 'string' || !content.trim()) throw new Error('No answer came. Please try again.');
     return content.trim();
+  }
+
+  // ---------- Read out loud ----------
+  let audioCtx = null;
+  const audioCache = new Map(); // `${speed}|${text}` -> decoded AudioBuffer (avoids paying twice)
+  let player = null;            // { btn, controller, source } for the message being read
+
+  // Remove markdown marks and [ ] (the voice model reads [..] as emotion cues)
+  function speechText(s) {
+    return s
+      .replace(/\*\*|`|[[\]]/g, '')
+      .replace(/(^|[\s(])[*_]([^*_\n]+)[*_](?=[\s).,!?:;]|$)/g, '$1$2')
+      .trim();
+  }
+
+  async function fetchSpeech(text, speed, signal) {
+    try {
+      const res = await fetch(TTS_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${settings.apiKey}`,
+          'X-Title': 'Language Buddy',
+        },
+        body: JSON.stringify({ model: TTS_MODEL, input: text, response_format: 'mp3', speed }),
+        signal,
+      });
+      if (!res.ok) throw apiError(res.status, await res.json().catch(() => null));
+      return await res.arrayBuffer();
+    } catch (e) {
+      if (e.name === 'AbortError') throw new Error('This is taking too long. Please try again.');
+      if (e instanceof TypeError) throw new Error('No internet. Please check your internet.');
+      throw e;
+    }
+  }
+
+  function setSpeakState(btn, state) {
+    btn.dataset.state = state;
+    const label = state === 'idle' ? 'Read out loud' : 'Stop';
+    btn.setAttribute('aria-label', label);
+    btn.title = label;
+  }
+
+  function stopSpeaking() {
+    if (!player) return;
+    const p = player;
+    player = null;
+    p.controller?.abort();
+    if (p.source) {
+      p.source.onended = null;
+      try { p.source.stop(); } catch {}
+    }
+    setSpeakState(p.btn, 'idle');
+  }
+
+  async function toggleSpeak(m, btn) {
+    if (player?.btn === btn) { stopSpeaking(); return; }
+    stopSpeaking();
+    if (!settings) return;
+    // The audio context must be started inside the tap, or phones block the sound
+    try {
+      audioCtx ??= new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state !== 'running') audioCtx.resume();
+      // iPhone: play even when the silent switch is on
+      if (navigator.audioSession) navigator.audioSession.type = 'playback';
+    } catch {
+      showError('This browser cannot play sound.', () => toggleSpeak(m, btn));
+      return;
+    }
+
+    const p = { btn, controller: new AbortController() };
+    player = p;
+    setSpeakState(btn, 'loading');
+    const timer = setTimeout(() => p.controller.abort(), TTS_TIMEOUT_MS);
+    try {
+      const speed = SPEEDS.includes(settings.speed) ? settings.speed : DEFAULT_SPEED;
+      const text = speechText(m.content);
+      const key = speed + '|' + text;
+      let buffer = audioCache.get(key);
+      if (!buffer) {
+        const data = await fetchSpeech(text, speed, p.controller.signal);
+        try {
+          buffer = await audioCtx.decodeAudioData(data);
+        } catch {
+          throw new Error('Could not play the sound. Please try again.');
+        }
+        audioCache.set(key, buffer);
+      }
+      if (player !== p) return; // stopped while loading
+      const source = audioCtx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(audioCtx.destination);
+      source.onended = () => {
+        if (player !== p) return;
+        player = null;
+        setSpeakState(btn, 'idle');
+      };
+      p.source = source;
+      source.start();
+      setSpeakState(btn, 'playing');
+    } catch (e) {
+      if (player !== p) return; // stopped by the user, not a real error
+      player = null;
+      setSpeakState(btn, 'idle');
+      showError(e.message, () => toggleSpeak(m, btn));
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   // ---------- Chat flow ----------
@@ -649,7 +808,7 @@ The current state of our conversation follows as alternating messages between me
   const form = $('settings-form');
   const f = {
     key: $('f-key'), native: $('f-native'), lang: $('f-lang'), reason: $('f-reason'),
-    topics: $('f-topics'), time: $('f-time'),
+    topics: $('f-topics'), time: $('f-time'), speed: $('f-speed'),
   };
 
   // Fill the learning preferences (everything except the API key)
@@ -659,6 +818,7 @@ The current state of our conversation follows as alternating messages between me
     f.reason.value = s.reason ?? '';
     f.topics.value = s.topics ?? '';
     f.time.value = String(s.time || 10);
+    f.speed.value = String(SPEEDS.includes(s.speed) ? s.speed : DEFAULT_SPEED);
     const accent = ACCENTS.includes(s.accent) ? s.accent : DEFAULT_ACCENT;
     form.elements.accent.value = accent;
     applyAccent(accent);
@@ -716,6 +876,7 @@ The current state of our conversation follows as alternating messages between me
       reason: f.reason.value.trim(),
       topics: f.topics.value.trim(),
       time: Number(f.time.value),
+      speed: Number(f.speed.value),
       accent: form.elements.accent.value || DEFAULT_ACCENT,
     };
     saveSettings(settings);
