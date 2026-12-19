@@ -259,6 +259,13 @@
     </div>
 
     <div class="field">
+      <label for="f-native">My language</label>
+      <select id="f-native">
+        <option value="Vietnamese" selected>Vietnamese</option>
+      </select>
+    </div>
+
+    <div class="field">
       <label for="f-lang">I want to learn</label>
       <select id="f-lang">
         <option value="English" selected>English</option>
@@ -320,7 +327,7 @@
   const REQUEST_TIMEOUT_MS = 120000;
 
   const DEFAULT_PROMPT =
-`I'm learning [LEARNING_LANG]. My native language is Vietnamese. My Level is beginner. I'm interested in [LEARNING_TOPICS]. I'm learning because [LEARNING_REASON]. I have about [LEARNING_TIME] minutes time per day for a conversation.
+`I'm learning [LEARNING_LANG]. My native language is [LEARNING_NATIVE]. My Level is beginner. I'm interested in [LEARNING_TOPICS]. I'm learning because [LEARNING_REASON]. I have about [LEARNING_TIME] minutes time per day for a conversation.
 For writing in this chat:
 - Write in [LEARNING_LANG] at my level, using mostly common every day words.
 - Keep sentences short.
@@ -515,6 +522,7 @@ The current state of our conversation follows as alternating messages between me
   function buildSystemPrompt(s) {
     const values = {
       LEARNING_LANG: s.lang,
+      LEARNING_NATIVE: s.native || 'Vietnamese',
       LEARNING_REASON: s.reason,
       LEARNING_TOPICS: s.topics,
       LEARNING_TIME: s.time,
@@ -640,12 +648,13 @@ The current state of our conversation follows as alternating messages between me
   // ---------- Settings ----------
   const form = $('settings-form');
   const f = {
-    key: $('f-key'), lang: $('f-lang'), reason: $('f-reason'),
+    key: $('f-key'), native: $('f-native'), lang: $('f-lang'), reason: $('f-reason'),
     topics: $('f-topics'), time: $('f-time'),
   };
 
   // Fill the learning preferences (everything except the API key)
   function fillPreferences(s) {
+    f.native.value = s.native || 'Vietnamese';
     f.lang.value = s.lang || 'English';
     f.reason.value = s.reason ?? '';
     f.topics.value = s.topics ?? '';
@@ -702,6 +711,7 @@ The current state of our conversation follows as alternating messages between me
     const langChanged = settings && settings.lang !== f.lang.value;
     settings = {
       apiKey,
+      native: f.native.value,
       lang: f.lang.value,
       reason: f.reason.value.trim(),
       topics: f.topics.value.trim(),
