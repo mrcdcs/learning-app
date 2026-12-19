@@ -376,8 +376,9 @@ For writing in this chat:
 The current state of our conversation follows as alternating messages between me (user) and you (assistant). Respond with only your next chat message. It will be displayed to me directly in a mobile chat app, so keep it short and conversational, use plain text without headings or tables, and don't add any notes about these instructions.`;
 
   const LANGS = {
-    English: { flag: '🇬🇧', title: 'English Buddy', hello: 'Hello!' },
-    German:  { flag: '🇩🇪', title: 'Deutsch-Buddy', hello: 'Hallo!' },
+    // voice = Fish Audio voice ID (https://fish.audio): "Sarah" and "Christa deutsch"
+    English: { flag: '🇬🇧', title: 'English Buddy', hello: 'Hello!', voice: '933563129e564b19a115bedd57b7406a' },
+    German:  { flag: '🇩🇪', title: 'Deutsch-Buddy', hello: 'Hallo!', voice: '88b18e0d81474a0ca08e2ea6f9df5ff4' },
   };
 
   const ACCENTS = ['lavender', 'coral', 'mint', 'yellow', 'peach', 'orchid'];
@@ -643,7 +644,7 @@ The current state of our conversation follows as alternating messages between me
       .trim();
   }
 
-  async function fetchSpeech(text, speed, signal) {
+  async function fetchSpeech(text, speed, voice, signal) {
     try {
       const res = await fetch(TTS_URL, {
         method: 'POST',
@@ -652,7 +653,7 @@ The current state of our conversation follows as alternating messages between me
           'Authorization': `Bearer ${settings.apiKey}`,
           'X-Title': 'Language Buddy',
         },
-        body: JSON.stringify({ model: TTS_MODEL, input: text, response_format: 'mp3', speed }),
+        body: JSON.stringify({ model: TTS_MODEL, input: text, voice, response_format: 'mp3', speed }),
         signal,
       });
       if (!res.ok) throw apiError(res.status, await res.json().catch(() => null));
@@ -705,10 +706,11 @@ The current state of our conversation follows as alternating messages between me
     try {
       const speed = SPEEDS.includes(settings.speed) ? settings.speed : DEFAULT_SPEED;
       const text = speechText(m.content);
-      const key = speed + '|' + text;
+      const voice = (LANGS[settings.lang] || LANGS.English).voice;
+      const key = voice + '|' + speed + '|' + text;
       let buffer = audioCache.get(key);
       if (!buffer) {
-        const data = await fetchSpeech(text, speed, p.controller.signal);
+        const data = await fetchSpeech(text, speed, voice, p.controller.signal);
         try {
           buffer = await audioCtx.decodeAudioData(data);
         } catch {
