@@ -135,6 +135,7 @@
     border: 2px solid currentColor; border-right-color: transparent; animation: spin .8s linear infinite;
   }
   @keyframes spin { to { transform: rotate(360deg); } }
+  .msg .tip { display: block; margin-top: 6px; font-size: .92em; color: var(--muted); }
   .msg code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; background: rgba(127,127,127,.15); padding: 0 3px; border-radius: 3px; }
   @keyframes pop { from { transform: scale(.96); opacity: 0; } to { transform: none; opacity: 1; } }
 
@@ -362,7 +363,14 @@
 For writing in this chat:
 - Write in [LEARNING_LANG] at my level, using mostly common every day words.
 - Keep sentences short.
-- Don't translate anything in my native language unless I ask for it.`;
+- Don't translate anything in my native language unless I ask for it.
+
+When I make mistakes in [LEARNING_LANG], help me gently, so I keep enjoying the conversation:
+- Always answer what I said first. Keep the conversation going, like a friendly chat partner.
+- If I make a mistake, use the correct form naturally in your answer. Don't say that I made a mistake. For example, if I write "I go to market yesterday", you can write "Oh, you went to the market yesterday! What did you buy?".
+- Only if a mistake is repeated, or you can't understand me well, add one short tip on a new last line. Start it with 💡 and show it with a small example, like: 💡 "I go yesterday" → "I went yesterday". Give at most one tip in a message. Use simple words and no grammar terms.
+- Ignore small things that don't matter in a chat: capital letters, missing punctuation, and single typos that are easy to understand.
+- Be warm and encouraging. Sometimes praise real progress, for example a new word or a longer sentence. If I use a form correctly after a tip, say so very briefly.`;
 
   const CONTEXT_NOTE =
 `
@@ -499,7 +507,9 @@ The current state of our conversation follows as alternating messages between me
       el.innerHTML = formatText(m.content) + time;
       return el;
     }
-    el.innerHTML = formatText(m.content) +
+    // A line starting with 💡 is a correction tip: show it muted, under the message
+    const body = formatText(m.content).replace(/\n*(💡[^\n]*)/g, '<span class="tip">$1</span>');
+    el.innerHTML = body +
       `<div class="meta"><button type="button" class="speak" data-state="idle" aria-label="Read out loud" title="Read out loud">` +
       `<svg class="i-play" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>` +
       `<svg class="i-stop" viewBox="0 0 24 24"><path d="M7 7h10v10H7z"/></svg><span class="spin"></span>` +
@@ -646,6 +656,7 @@ The current state of our conversation follows as alternating messages between me
   // Remove markdown marks and [ ] (the voice model reads [..] as emotion cues)
   function speechText(s) {
     return s
+      .replace(/^💡.*$/gm, '') // correction tips are for reading, not for speaking
       .replace(/\*\*|`|[[\]]/g, '')
       .replace(/(^|[\s(])[*_]([^*_\n]+)[*_](?=[\s).,!?:;]|$)/g, '$1$2')
       .trim();
