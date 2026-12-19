@@ -190,9 +190,6 @@
   .key-row { display: flex; gap: 6px; }
   .key-row input { flex: 1; min-width: 0; font-family: ui-monospace, Menlo, monospace; font-size: 15px; }
   .key-row button { flex: none; border: 1px solid var(--border); background: var(--input); border-radius: 8px; padding: 0 12px; font-size: 14px; }
-  details.field summary { font-size: 13px; font-weight: 600; color: var(--accent); text-transform: uppercase; letter-spacing: .03em; cursor: pointer; }
-  details.field[open] summary { margin-bottom: 8px; }
-  #f-prompt { min-height: 200px; font-size: 14px; font-family: ui-monospace, Menlo, monospace; }
   .actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; margin-top: 4px; }
   .actions .btn { min-width: 120px; }
   .form-error { color: var(--danger); font-size: 14px; margin: 0 0 10px; min-height: 1em; }
@@ -207,7 +204,7 @@
       <h1 id="chat-title">Language Buddy</h1>
       <div class="status" id="status">online</div>
     </div>
-    <button class="icon-btn" id="clear-btn" aria-label="Clear conversation" title="Clear conversation">
+    <button class="icon-btn" id="clear-btn" aria-label="Delete messages" title="Delete messages">
       <svg viewBox="0 0 24 24"><path d="M9 3h6l1 1h4v2H4V4h4l1-1zm-3 5h12l-1 12a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L6 8zm4 2v9h1.5v-9H10zm3.5 0v9H15v-9h-1.5z"/></svg>
     </button>
     <button class="icon-btn" id="settings-btn" aria-label="Settings" title="Settings">
@@ -218,7 +215,7 @@
   <main id="messages" aria-live="polite"></main>
 
   <footer>
-    <textarea id="input" rows="1" placeholder="Message" autocomplete="off" autocorrect="on" spellcheck="true" enterkeyhint="send"></textarea>
+    <textarea id="input" rows="1" placeholder="Write here" autocomplete="off" autocorrect="on" spellcheck="true" enterkeyhint="send"></textarea>
     <button id="send" aria-label="Send" disabled>
       <svg viewBox="0 0 24 24"><path d="M2.01 21 23 12 2.01 3 2 10l15 2-15 2z"/></svg>
     </button>
@@ -228,24 +225,24 @@
 <div id="settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
   <div class="bar">
     <h2 id="settings-title">Settings</h2>
-    <button class="icon-btn" id="settings-close" aria-label="Close settings">
+    <button class="icon-btn" id="settings-close" aria-label="Close">
       <svg viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
     </button>
   </div>
   <form id="settings-form" novalidate>
-    <p class="intro" id="settings-intro">Welcome! Set up your language buddy to get started. You can change this later with the ⚙️ button.</p>
+    <p class="intro" id="settings-intro">Hello! Please fill in this page. Then you can start. You can change it later with the ⚙️ button.</p>
 
     <div class="field">
-      <label for="f-key">OpenRouter API key</label>
+      <label for="f-key">Your OpenRouter key</label>
       <div class="key-row">
         <input id="f-key" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="sk-or-v1-…">
         <button type="button" id="f-key-toggle">Show</button>
       </div>
-      <div class="hint">Get a key at <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">openrouter.ai/keys</a>. It is stored only on this device.</div>
+      <div class="hint">Get your key here: <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">openrouter.ai/keys</a>. Your key stays only on this phone or computer.</div>
     </div>
 
     <div class="field">
-      <label for="f-lang">Language I'm learning</label>
+      <label for="f-lang">I want to learn</label>
       <select id="f-lang">
         <option value="English" selected>English</option>
         <option value="German">German</option>
@@ -253,37 +250,29 @@
     </div>
 
     <div class="field">
-      <label for="f-reason">Why I'm learning</label>
-      <textarea id="f-reason" rows="2"></textarea>
+      <label for="f-reason">Why do you want to learn?</label>
+      <textarea id="f-reason" rows="2" placeholder="For example: I want to travel. I want to talk to people."></textarea>
     </div>
 
     <div class="field">
-      <label for="f-topics">My interests</label>
-      <textarea id="f-topics" rows="2"></textarea>
+      <label for="f-topics">What do you like?</label>
+      <textarea id="f-topics" rows="2" placeholder="For example: food, football, music, movies"></textarea>
     </div>
 
     <div class="field">
-      <label for="f-time">Time per day</label>
+      <label for="f-time">How many minutes every day?</label>
       <select id="f-time">
         <option value="5">5 minutes</option>
-        <option value="10">10 minutes</option>
-        <option value="15" selected>15 minutes</option>
+        <option value="10" selected>10 minutes</option>
+        <option value="15">15 minutes</option>
         <option value="20">20 minutes</option>
         <option value="30">30 minutes</option>
       </select>
     </div>
 
-    <details class="field">
-      <summary>Advanced: system prompt</summary>
-      <textarea id="f-prompt" spellcheck="false"></textarea>
-      <div class="hint">Placeholders: [LEARNING_LANG], [LEARNING_REASON], [LEARNING_TOPICS], [LEARNING_TIME]</div>
-      <div class="actions" style="justify-content:flex-start;margin-top:8px">
-        <button type="button" class="btn secondary" id="f-prompt-reset">Reset to default</button>
-      </div>
-    </details>
-
     <p class="form-error" id="form-error"></p>
     <div class="actions">
+      <button type="button" class="btn secondary" id="settings-reset">Reset</button>
       <button type="submit" class="btn" id="settings-save">Save</button>
     </div>
   </form>
@@ -301,8 +290,6 @@
   const MAX_CONTEXT_MESSAGES = 60;           // most recent messages sent to the model
   const REQUEST_TIMEOUT_MS = 120000;
 
-  const DEFAULT_REASON = 'I want to learn because...';
-  const DEFAULT_TOPICS = "I'm interested in...";
   const DEFAULT_PROMPT =
 `I'm learning [LEARNING_LANG]. My native language is Vietnamese. My Level is beginner. I'm interested in [LEARNING_TOPICS]. I'm learning because [LEARNING_REASON]. I have about [LEARNING_TIME] minutes time per day for a conversation.
 For writing in this chat:
@@ -435,8 +422,8 @@ The current state of our conversation follows as alternating messages between me
     el.className = 'empty';
     el.id = 'empty';
     el.innerHTML = `<div class="big">${lang.flag}</div>
-      <p>Write your first message in ${escapeHtml(settings?.lang || 'English')} — or let your buddy start.</p>
-      <button class="btn" type="button">Start conversation</button>`;
+      <p>Write a message in ${escapeHtml(settings?.lang || 'English')}. Or press the button.</p>
+      <button class="btn" type="button">Start</button>`;
     el.querySelector('button').addEventListener('click', () => sendMessage(lang.hello));
     messagesEl.appendChild(el);
   }
@@ -494,8 +481,7 @@ The current state of our conversation follows as alternating messages between me
       LEARNING_TOPICS: s.topics,
       LEARNING_TIME: s.time,
     };
-    const template = s.promptTemplate || DEFAULT_PROMPT;
-    return template.replace(/\[(LEARNING_[A-Z]+)\]/g, (match, key) =>
+    return DEFAULT_PROMPT.replace(/\[(LEARNING_[A-Z]+)\]/g, (match, key) =>
       key in values ? String(values[key]) : match) + CONTEXT_NOTE;
   }
 
@@ -524,22 +510,26 @@ The current state of our conversation follows as alternating messages between me
       });
     } catch (e) {
       throw new Error(e.name === 'AbortError'
-        ? 'The request took too long. Please try again.'
-        : 'Network error — check your internet connection.');
+        ? 'This is taking too long. Please try again.'
+        : 'No internet. Please check your internet.');
     } finally {
       clearTimeout(timer);
     }
 
     const data = await res.json().catch(() => null);
     if (!res.ok) {
-      if (res.status === 401) throw new Error('Invalid API key. Please check it in the settings (⚙️).');
-      if (res.status === 402) throw new Error('Your OpenRouter account has no credits left.');
-      if (res.status === 429) throw new Error('Too many requests. Wait a moment and try again.');
-      throw new Error(data?.error?.message || `Request failed (HTTP ${res.status}).`);
+      if (res.status === 401) throw new Error('Your key is not right. Please check it in Settings (⚙️).');
+      if (res.status === 402) throw new Error('You have no money left on OpenRouter.');
+      if (res.status === 429) throw new Error('Too many messages. Please wait a little. Then try again.');
+      if (data?.error?.message) console.warn('OpenRouter error:', data.error.message);
+      throw new Error(`Something went wrong (error ${res.status}). Please try again.`);
     }
-    if (data?.error) throw new Error(data.error.message || 'The model returned an error.');
+    if (data?.error) {
+      console.warn('OpenRouter error:', data.error.message);
+      throw new Error('Something went wrong. Please try again.');
+    }
     const content = data?.choices?.[0]?.message?.content;
-    if (typeof content !== 'string' || !content.trim()) throw new Error('The model sent an empty reply.');
+    if (typeof content !== 'string' || !content.trim()) throw new Error('No answer came. Please try again.');
     return content.trim();
   }
 
@@ -556,7 +546,7 @@ The current state of our conversation follows as alternating messages between me
     busy = true;
     updateSendButton();
     clearErrors();
-    setStatus('typing…');
+    setStatus('writing…');
     showTyping();
     try {
       const reply = await callModel(conversation);
@@ -603,7 +593,7 @@ The current state of our conversation follows as alternating messages between me
 
   $('clear-btn').addEventListener('click', () => {
     if (!conversation.length) return;
-    if (!confirm('Delete the whole conversation? This cannot be undone.')) return;
+    if (!confirm('Delete all messages? You cannot get them back.')) return;
     conversation = [];
     saveConversation();
     renderAll();
@@ -613,17 +603,21 @@ The current state of our conversation follows as alternating messages between me
   const form = $('settings-form');
   const f = {
     key: $('f-key'), lang: $('f-lang'), reason: $('f-reason'),
-    topics: $('f-topics'), time: $('f-time'), prompt: $('f-prompt'),
+    topics: $('f-topics'), time: $('f-time'),
   };
+
+  // Fill the learning preferences (everything except the API key)
+  function fillPreferences(s) {
+    f.lang.value = s.lang || 'English';
+    f.reason.value = s.reason ?? '';
+    f.topics.value = s.topics ?? '';
+    f.time.value = String(s.time || 10);
+  }
 
   function openSettings(firstRun) {
     const s = settings || {};
     f.key.value = s.apiKey || '';
-    f.lang.value = s.lang || 'English';
-    f.reason.value = s.reason ?? DEFAULT_REASON;
-    f.topics.value = s.topics ?? DEFAULT_TOPICS;
-    f.time.value = String(s.time || 15);
-    f.prompt.value = s.promptTemplate || DEFAULT_PROMPT;
+    fillPreferences(s);
     f.key.type = 'password';
     $('f-key-toggle').textContent = 'Show';
     $('form-error').textContent = '';
@@ -645,17 +639,20 @@ The current state of our conversation follows as alternating messages between me
     f.key.type = show ? 'text' : 'password';
     $('f-key-toggle').textContent = show ? 'Hide' : 'Show';
   });
-  $('f-prompt-reset').addEventListener('click', () => { f.prompt.value = DEFAULT_PROMPT; });
+  // Reset the form to defaults; nothing is stored until Save is pressed
+  $('settings-reset').addEventListener('click', () => {
+    fillPreferences({});
+    $('form-error').textContent = '';
+  });
 
   form.addEventListener('submit', e => {
     e.preventDefault();
     const apiKey = f.key.value.trim();
     if (!apiKey) {
-      $('form-error').textContent = 'Please enter your OpenRouter API key.';
+      $('form-error').textContent = 'Please write your OpenRouter key.';
       f.key.focus();
       return;
     }
-    const prompt = f.prompt.value.trim();
     const langChanged = settings && settings.lang !== f.lang.value;
     settings = {
       apiKey,
@@ -664,8 +661,6 @@ The current state of our conversation follows as alternating messages between me
       topics: f.topics.value.trim(),
       time: Number(f.time.value),
     };
-    // Only store a custom prompt if it differs from the default (keeps the cookie small)
-    if (prompt && prompt !== DEFAULT_PROMPT.trim()) settings.promptTemplate = prompt;
     saveSettings(settings);
     applyHeader();
     if (langChanged || !conversation.length) renderAll();
