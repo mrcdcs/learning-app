@@ -348,7 +348,7 @@
   const MODEL = 'deepseek/deepseek-v4.1-flash-1017';
   const SETTINGS_KEY = 'lb_settings';       // cookie name (localStorage fallback uses same key)
   const CONVERSATION_KEY = 'lb_conversation'; // localStorage
-  const MAX_CONTEXT_MESSAGES = 60;           // most recent messages sent to the model
+  const MAX_CONTEXT_MESSAGES = 60;           // most recent messages sent to the model (and kept in storage)
   const REQUEST_TIMEOUT_MS = 120000;
   const TTS_URL = 'https://openrouter.ai/api/v1/audio/speech';
   const TTS_MODEL = 'fish-audio/s3-pro:free';
@@ -415,7 +415,7 @@ The current state of our conversation follows as alternating messages between me
   function loadConversation() {
     try {
       const c = JSON.parse(ls.get(CONVERSATION_KEY) || '[]');
-      return Array.isArray(c) ? c.filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string') : [];
+      return Array.isArray(c) ? c.filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string').slice(-MAX_CONTEXT_MESSAGES) : [];
     } catch { return []; }
   }
   function saveConversation() {
@@ -737,8 +737,10 @@ The current state of our conversation follows as alternating messages between me
   function addMessage(role, content) {
     const m = { role, content, ts: Date.now() };
     conversation.push(m);
+    const trimmed = conversation.length > MAX_CONTEXT_MESSAGES;
+    if (trimmed) conversation = conversation.slice(-MAX_CONTEXT_MESSAGES);
     saveConversation();
-    appendMessage(m);
+    if (trimmed) renderAll(); else appendMessage(m);
   }
 
   async function respond() {
