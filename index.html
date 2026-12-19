@@ -347,7 +347,8 @@
   const API_URL = 'https://openrouter.ai/api/v1/chat/completions';
   const MODEL = 'deepseek/deepseek-v4.1-flash-1017';
   const SETTINGS_KEY = 'lb_settings';       // cookie name (localStorage fallback uses same key)
-  const CONVERSATION_KEY = 'lb_conversation'; // localStorage
+  const CONVERSATION_KEY_PREFIX = 'lb_conversation_'; // localStorage, one conversation per learning language
+  const LEGACY_CONVERSATION_KEY = 'lb_conversation';  // single conversation used before per-language storage
   const MAX_CONTEXT_MESSAGES = 60;           // most recent messages sent to the model (and kept in storage)
   const REQUEST_TIMEOUT_MS = 120000;
   const TTS_URL = 'https://openrouter.ai/api/v1/audio/speech';
@@ -373,6 +374,8 @@ The current state of our conversation follows as alternating messages between me
     English: { flag: '🇬🇧', title: 'English Buddy', hello: 'Hello!', voice: '933563129e564b19a115bedd57b7406a' },
     German:  { flag: '🇩🇪', title: 'Deutsch-Buddy', hello: 'Hallo!', voice: '88b18e0d81474a0ca08e2ea6f9df5ff4' },
   };
+
+  const learnLang = lang => (LANGS[lang] ? lang : 'English');
 
   const ACCENTS = ['lavender', 'coral', 'mint', 'yellow', 'peach', 'orchid'];
   const DEFAULT_ACCENT = 'lavender';
@@ -412,21 +415,32 @@ The current state of our conversation follows as alternating messages between me
     }
   }
 
-  function loadConversation() {
+  function conversationKey(lang) {
+    return CONVERSATION_KEY_PREFIX + learnLang(lang);
+  }
+  function loadConversation(lang) {
+    const key = conversationKey(lang);
+    // One-time move of the old single conversation into the language active at upgrade
+    const legacy = ls.get(LEGACY_CONVERSATION_KEY);
+    if (legacy !== null) {
+      if (ls.get(key) === null) ls.set(key, legacy);
+      ls.del(LEGACY_CONVERSATION_KEY);
+    }
     try {
-      const c = JSON.parse(ls.get(CONVERSATION_KEY) || '[]');
+      const c = JSON.parse(ls.get(key) || '[]');
       return Array.isArray(c) ? c.filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string').slice(-MAX_CONTEXT_MESSAGES) : [];
     } catch { return []; }
   }
   function saveConversation() {
-    if (!ls.set(CONVERSATION_KEY, JSON.stringify(conversation))) {
+    if (!ls.set(conversationKey(conversationLang), JSON.stringify(conversation))) {
       console.warn('Could not save conversation to localStorage');
     }
   }
 
   // ---------- State ----------
   let settings = loadSettings();
-  let conversation = loadConversation();
+  let conversationLang = learnLang(settings?.lang); // language the current conversation belongs to
+  let conversation = loadConversation(conversationLang);
   let busy = false;
 
   // ---------- DOM ----------
@@ -858,7 +872,6 @@ The current state of our conversation follows as alternating messages between me
       f.key.focus();
       return;
     }
-    const langChanged = settings && settings.lang !== f.lang.value;
     settings = {
       apiKey,
       native: f.native.value,
@@ -872,7 +885,13 @@ The current state of our conversation follows as alternating messages between me
     saveSettings(settings);
     applyAccent(settings.accent);
     applyHeader();
-    if (langChanged || !conversation.length) renderAll();
+    // Each learning language has its own conversation
+    const switched = learnLang(settings.lang) !== conversationLang;
+    if (switched) {
+      conversationLang = learnLang(settings.lang);
+      conversation = loadConversation(conversationLang);
+    }
+    if (switched || !conversation.length) renderAll();
     settingsEl.classList.remove('open');
   });
 
