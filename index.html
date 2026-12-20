@@ -114,24 +114,11 @@
     float: right; margin: 6px 0 -4px 10px; font-size: 11px; color: var(--muted);
     white-space: nowrap; user-select: none;
   }
-  .msg .meta {
-    display: flex; align-items: center; justify-content: space-between; gap: 12px;
-    margin: 2px -4px -4px -5px;
-  }
-  .msg .meta .time { float: none; margin: 0; }
-  .speak {
-    flex: none; width: 30px; height: 30px; margin: -2px 0; border: 0; border-radius: 50%; padding: 0;
-    background: transparent; color: var(--muted); display: grid; place-items: center;
-  }
-  .speak:active { background: color-mix(in srgb, currentColor 15%, transparent); }
-  .speak svg { width: 19px; height: 19px; fill: currentColor; }
-  .speak .i-stop, .speak .spin { display: none; }
-  .speak[data-state="playing"] { color: var(--accent-text); }
-  .speak[data-state="playing"] .i-play { display: none; }
-  .speak[data-state="playing"] .i-stop { display: block; }
-  .speak[data-state="loading"] .i-play { display: none; }
-  .speak[data-state="loading"] .spin {
-    display: block; width: 16px; height: 16px; border-radius: 50%;
+  .msg.assistant { cursor: pointer; }
+  .msg.assistant:active { filter: brightness(.96); }
+  .msg.assistant:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .spin {
+    display: inline-block; width: 16px; height: 16px; border-radius: 50%; vertical-align: -2px;
     border: 2px solid currentColor; border-right-color: transparent; animation: spin .8s linear infinite;
   }
   @keyframes spin { to { transform: rotate(360deg); } }
@@ -229,6 +216,70 @@
   .actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; margin-top: 4px; }
   .actions .btn { min-width: 120px; }
   .form-error { color: var(--danger); font-size: 14px; margin: 0 0 10px; min-height: 1em; }
+
+  /* ---------- Message tools (popup) ---------- */
+  #tools {
+    position: fixed; left: 0; right: 0; top: var(--app-top); height: var(--app-h); z-index: 20;
+    display: none; align-items: center; justify-content: center;
+    padding: calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom));
+    background: rgba(11, 20, 26, .55);
+  }
+  #tools.open { display: flex; animation: fade .15s ease-out; }
+  @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+  #tools .sheet {
+    position: relative; width: 100%; max-width: 640px; max-height: 100%;
+    display: flex; flex-direction: column;
+    background: var(--card); color: var(--text); border-radius: 18px;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, .3); animation: pop .15s ease-out;
+  }
+  #tools-close { position: absolute; top: 4px; right: 4px; color: var(--muted); }
+  #tools-text {
+    flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    padding: 46px 18px 12px; text-align: center;
+    font-size: 24px; line-height: 1.3; overflow-wrap: anywhere;
+  }
+  #tools-text .line { margin: 0 0 .4em; }
+  #tools-text .line.tip { font-size: .78em; color: var(--muted); margin-top: .7em; }
+  .word {
+    display: inline-block; margin: 3px 0; padding: 1px 7px;
+    border: 2px solid var(--accent); border-radius: 10px;
+    background: transparent; color: inherit; font: inherit; line-height: 1.3;
+  }
+  .word[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); }
+  #tools-explain {
+    flex: none; margin: 0 16px; padding: 12px 14px; border-radius: 12px;
+    max-height: 32dvh; overflow-y: auto;
+    background: color-mix(in srgb, var(--accent) 16%, var(--card));
+    font-size: 17px; line-height: 1.45;
+  }
+  #tools-explain .w { font-weight: 700; color: var(--accent-text); margin-right: 6px; }
+  #tools-explain .muted { color: var(--muted); }
+  #tools-explain .err { color: var(--danger); }
+  #tools-error { flex: none; margin: 10px 16px 0; color: var(--danger); font-size: 14px; text-align: center; }
+  #tools button.retry {
+    margin-left: 6px; border: 1px solid currentColor; background: transparent; color: inherit;
+    border-radius: 16px; padding: 1px 12px; font-size: 14px;
+  }
+  [hidden] { display: none !important; }
+  .tool-bar { flex: none; display: flex; justify-content: center; gap: 16px; padding: 14px 16px 18px; }
+  .tool {
+    flex: none; width: 60px; height: 60px; border: 0; border-radius: 50%; padding: 0;
+    background: var(--accent); color: var(--accent-fg); display: grid; place-items: center;
+  }
+  .tool:active { filter: brightness(.9); }
+  .tool svg { width: 28px; height: 28px; fill: currentColor; }
+  .tool .spin { width: 24px; height: 24px; border-width: 3px; }
+  #tools-explain .say {
+    width: 34px; height: 34px; margin: -6px 4px -6px -6px; border: 0; border-radius: 50%; padding: 0;
+    display: inline-grid; place-items: center; vertical-align: middle;
+    background: transparent; color: var(--accent-text);
+  }
+  #tools-explain .say:active { background: color-mix(in srgb, currentColor 15%, transparent); }
+  #tools-explain .say svg { width: 22px; height: 22px; fill: currentColor; }
+  #tools-explain .say .spin { width: 16px; height: 16px; border-width: 2px; }
+  .tool .i-stop, .tool .spin, .say .i-stop, .say .spin { display: none; }
+  :is(.tool, .say):is([data-state="playing"], [data-state="loading"]) .i-play { display: none; }
+  :is(.tool, .say)[data-state="playing"] .i-stop, :is(.tool, .say)[data-state="loading"] .spin { display: block; }
 </style>
 </head>
 <body>
@@ -317,7 +368,7 @@
         <option value="0.9">Medium</option>
         <option value="1">Normal</option>
       </select>
-      <div class="hint">Press 🔊 under a message to hear it.</div>
+      <div class="hint">Tap a message from your buddy. Then press 🔊 to hear it.</div>
     </div>
 
     <div class="field">
@@ -338,6 +389,24 @@
       <button type="submit" class="btn" id="settings-save">Save</button>
     </div>
   </form>
+</div>
+
+<div id="tools" role="dialog" aria-modal="true" aria-label="Message tools">
+  <div class="sheet">
+    <button class="icon-btn" id="tools-close" aria-label="Close" title="Close">
+      <svg viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+    </button>
+    <div id="tools-text"></div>
+    <div id="tools-explain" aria-live="polite" hidden></div>
+    <div id="tools-error" role="alert" hidden></div>
+    <div class="tool-bar">
+      <button type="button" class="tool" id="tools-speak" data-state="idle" aria-label="Read out loud" title="Read out loud">
+        <svg class="i-play" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
+        <svg class="i-stop" viewBox="0 0 24 24"><path d="M7 7h10v10H7z"/></svg>
+        <span class="spin"></span>
+      </button>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -384,6 +453,9 @@ The current state of our conversation follows as alternating messages between me
   };
 
   const learnLang = lang => (LANGS[lang] ? lang : 'English');
+
+  const NATIVE_LANGS = { Vietnamese: { code: 'vi' } };
+  const nativeLang = lang => (NATIVE_LANGS[lang] ? lang : 'Vietnamese');
 
   const ACCENTS = ['lavender', 'coral', 'mint', 'yellow', 'peach', 'orchid'];
   const DEFAULT_ACCENT = 'lavender';
@@ -509,13 +581,18 @@ The current state of our conversation follows as alternating messages between me
     }
     // A line starting with 💡 is a correction tip: show it muted, under the message
     const body = formatText(m.content).replace(/\n*(💡[^\n]*)/g, '<span class="tip">$1</span>');
-    el.innerHTML = body +
-      `<div class="meta"><button type="button" class="speak" data-state="idle" aria-label="Read out loud" title="Read out loud">` +
-      `<svg class="i-play" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>` +
-      `<svg class="i-stop" viewBox="0 0 24 24"><path d="M7 7h10v10H7z"/></svg><span class="spin"></span>` +
-      `</button>${time}</div>`;
-    const btn = el.querySelector('.speak');
-    btn.addEventListener('click', () => toggleSpeak(m, btn));
+    el.innerHTML = body + time;
+    // Tap the message to open the tools popup (read out loud, explain words)
+    el.tabIndex = 0;
+    el.setAttribute('role', 'button');
+    el.title = 'Open tools';
+    el.addEventListener('click', () => {
+      if (String(getSelection() || '')) return; // let people select text with the mouse
+      openTools(m, el, false);
+    });
+    el.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openTools(m, el, true); }
+    });
     return el;
   }
   function scrollToBottom() {
@@ -606,13 +683,19 @@ The current state of our conversation follows as alternating messages between me
     return new Error(`Something went wrong (error ${status}). Please try again.`);
   }
 
-  async function callModel(history) {
-    const messages = [
+  function callModel(history) {
+    return chatCompletion([
       { role: 'system', content: buildSystemPrompt(settings) },
       ...history.slice(-MAX_CONTEXT_MESSAGES).map(m => ({ role: m.role, content: m.content })),
-    ];
+    ]);
+  }
+
+  // `signal` lets the caller cancel; `reasoning: false` gives faster answers for small tasks
+  async function chatCompletion(messages, { reasoning = true, signal } = {}) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    const abort = () => controller.abort();
+    const timer = setTimeout(abort, REQUEST_TIMEOUT_MS);
+    signal?.addEventListener('abort', abort);
     let res;
     try {
       res = await fetch(API_URL, {
@@ -625,7 +708,7 @@ The current state of our conversation follows as alternating messages between me
         body: JSON.stringify({
           model: MODEL,
           messages,
-          reasoning: { enabled: true },
+          reasoning: { enabled: reasoning },
         }),
         signal: controller.signal,
       });
@@ -635,6 +718,7 @@ The current state of our conversation follows as alternating messages between me
         : 'No internet. Please check your internet.');
     } finally {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', abort);
     }
 
     const data = await res.json().catch(() => null);
@@ -653,12 +737,17 @@ The current state of our conversation follows as alternating messages between me
   const audioCache = new Map(); // `${speed}|${text}` -> decoded AudioBuffer (avoids paying twice)
   let player = null;            // { btn, controller, source } for the message being read
 
-  // Remove markdown marks and [ ] (the voice model reads [..] as emotion cues)
-  function speechText(s) {
+  // Message text without the markdown marks
+  function plainText(s) {
     return s
-      .replace(/^💡.*$/gm, '') // correction tips are for reading, not for speaking
-      .replace(/\*\*|`|[[\]]/g, '')
+      .replace(/\*\*|`/g, '')
       .replace(/(^|[\s(])[*_]([^*_\n]+)[*_](?=[\s).,!?:;]|$)/g, '$1$2')
+      .trim();
+  }
+  // Also remove [ ] (the voice model reads [..] as emotion cues)
+  function speechText(s) {
+    return plainText(s.replace(/^💡.*$/gm, '')) // correction tips are for reading, not for speaking
+      .replace(/[[\]]/g, '')
       .trim();
   }
 
@@ -684,8 +773,9 @@ The current state of our conversation follows as alternating messages between me
   }
 
   function setSpeakState(btn, state) {
+    if (!btn) return;
     btn.dataset.state = state;
-    const label = state === 'idle' ? 'Read out loud' : 'Stop';
+    const label = state === 'idle' ? (btn.dataset.label || 'Read out loud') : 'Stop';
     btn.setAttribute('aria-label', label);
     btn.title = label;
   }
@@ -702,10 +792,16 @@ The current state of our conversation follows as alternating messages between me
     setSpeakState(p.btn, 'idle');
   }
 
-  async function toggleSpeak(m, btn) {
-    if (player?.btn === btn) { stopSpeaking(); return; }
+  // Tapping the same button again stops the sound
+  function toggleSpeak(text, btn) {
+    if (player && player.btn === btn) { stopSpeaking(); return; }
+    speak(text, btn);
+  }
+
+  // Read `text` out loud; `btn` (optional) shows loading / playing / stop
+  async function speak(text, btn = null) {
     stopSpeaking();
-    if (!settings) return;
+    if (!settings || !text) return;
     // The audio context must be started inside the tap, or phones block the sound
     try {
       audioCtx ??= new (window.AudioContext || window.webkitAudioContext)();
@@ -713,17 +809,17 @@ The current state of our conversation follows as alternating messages between me
       // iPhone: play even when the silent switch is on
       if (navigator.audioSession) navigator.audioSession.type = 'playback';
     } catch {
-      showError('This browser cannot play sound.', () => toggleSpeak(m, btn));
+      showToolsError('This browser cannot play sound.', () => speak(text, btn));
       return;
     }
+    showToolsError(null);
 
-    const p = { btn, controller: new AbortController() };
+    const p = { btn, text, controller: new AbortController() };
     player = p;
     setSpeakState(btn, 'loading');
     const timer = setTimeout(() => p.controller.abort(), TTS_TIMEOUT_MS);
     try {
       const speed = SPEEDS.includes(settings.speed) ? settings.speed : DEFAULT_SPEED;
-      const text = speechText(m.content);
       const voice = (LANGS[settings.lang] || LANGS.English).voice;
       const key = voice + '|' + speed + '|' + text;
       let buffer = audioCache.get(key);
@@ -752,11 +848,177 @@ The current state of our conversation follows as alternating messages between me
       if (player !== p) return; // stopped by the user, not a real error
       player = null;
       setSpeakState(btn, 'idle');
-      showError(e.message, () => toggleSpeak(m, btn));
+      showToolsError(e.message, () => speak(text, btn));
     } finally {
       clearTimeout(timer);
     }
   }
+
+  // ---------- Message tools (popup) ----------
+  const toolsEl = $('tools');
+  const toolsTextEl = $('tools-text');
+  const explainEl = $('tools-explain');
+  const toolsErrorEl = $('tools-error');
+  const speakBtn = $('tools-speak');
+  const SPEAKER_ICONS = speakBtn.innerHTML; // play / stop / loading, same as the big button
+  const WORD_RE = /[\p{L}\p{M}\p{N}]+(?:['’-][\p{L}\p{M}\p{N}]+)*/gu;
+  const explanations = new Map(); // `${native}|${lang}|${message}|${word index}` -> explanation
+  let tools = null;               // { m, tokens, opener, restoreFocus } while the popup is open
+  let explainReq = null;          // { controller } for the explanation being loaded
+
+  // Split a line into words and the text between them (spaces, punctuation, emoji)
+  function tokenize(line) {
+    const out = [];
+    let last = 0;
+    for (const match of line.matchAll(WORD_RE)) {
+      if (match.index > last) out.push({ text: line.slice(last, match.index) });
+      out.push({ text: match[0], word: true });
+      last = match.index + match[0].length;
+    }
+    if (last < line.length) out.push({ text: line.slice(last) });
+    return out;
+  }
+
+  function renderToolsText(text) {
+    const tokens = [];
+    toolsTextEl.innerHTML = '';
+    text.split('\n').forEach((line, i) => {
+      if (i) tokens.push({ text: '\n' });
+      if (!line.trim()) return;
+      const div = document.createElement('div');
+      div.className = 'line' + (line.trimStart().startsWith('💡') ? ' tip' : '');
+      for (const t of tokenize(line)) {
+        const idx = tokens.push(t) - 1;
+        if (!t.word) { div.appendChild(document.createTextNode(t.text)); continue; }
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'word';
+        b.textContent = t.text;
+        b.dataset.i = idx;
+        b.setAttribute('aria-pressed', 'false');
+        div.appendChild(b);
+      }
+      toolsTextEl.appendChild(div);
+    });
+    return tokens;
+  }
+
+  function openTools(m, opener, viaKeyboard) {
+    if (tools) return;
+    inputEl.blur(); // close the phone keyboard
+    tools = { m, opener, restoreFocus: viaKeyboard };
+    toolsTextEl.lang = settings?.lang === 'German' ? 'de' : 'en';
+    tools.tokens = renderToolsText(plainText(m.content));
+    toolsTextEl.scrollTop = 0;
+    explainEl.hidden = true;
+    showToolsError(null);
+    setSpeakState(speakBtn, 'idle');
+    toolsEl.classList.add('open');
+    $('tools-close').focus({ preventScroll: true });
+  }
+
+  function closeTools() {
+    if (!tools) return;
+    stopSpeaking();
+    explainReq?.controller.abort();
+    explainReq = null;
+    toolsEl.classList.remove('open');
+    const { opener, restoreFocus } = tools;
+    tools = null;
+    if (restoreFocus) opener.focus({ preventScroll: true });
+    else document.activeElement?.blur();
+  }
+
+  function showToolsError(text, retry) {
+    toolsErrorEl.hidden = !text;
+    if (!text) { toolsErrorEl.textContent = ''; return; }
+    toolsErrorEl.innerHTML = `${escapeHtml(text)}<button type="button" class="retry">Try again</button>`;
+    toolsErrorEl.querySelector('button').addEventListener('click', () => { showToolsError(null); retry(); });
+  }
+
+  function selectWord(btn) {
+    const prev = toolsTextEl.querySelector('.word[aria-pressed="true"]');
+    prev?.setAttribute('aria-pressed', 'false');
+    const sayBtn = explainEl.querySelector('.say');
+    if (prev === btn) { // tap again to unselect
+      if (sayBtn && player?.btn === sayBtn) stopSpeaking();
+      explainReq?.controller.abort();
+      explainReq = null;
+      explainEl.hidden = true;
+      return;
+    }
+    btn.setAttribute('aria-pressed', 'true');
+    const word = btn.textContent;
+    // 🔊 button to hear the word again (tapping the word again unselects it)
+    explainEl.hidden = false;
+    explainEl.innerHTML =
+      `<button type="button" class="say" data-state="idle" data-label="Read the word">${SPEAKER_ICONS}</button>` +
+      `<span class="w" lang="${escapeHtml(toolsTextEl.lang)}">${escapeHtml(word)}</span><span class="body"></span>`;
+    const say = explainEl.querySelector('.say');
+    setSpeakState(say, 'idle');
+    say.addEventListener('click', () => toggleSpeak(word, say));
+    speak(word, say);
+    explainWord(Number(btn.dataset.i));
+  }
+
+  function renderExplain(html) {
+    explainEl.removeAttribute('aria-busy');
+    explainEl.querySelector('.body').innerHTML = html;
+  }
+
+  function explainPrompt(lang, native) {
+    return `You help a beginner who is learning ${lang}. Their native language is ${native}.
+They tapped one word in a chat message because they want to understand it. The tapped word is marked like ⟦this⟧.
+Explain in ${native} what this word means here, in the context of the whole message, in one or two short and simple sentences. You can give the ${native} translation of the word.
+Write only in ${native}; you may quote ${lang} words. Use plain text without markdown. Don't translate or repeat the whole message.`;
+  }
+
+  async function explainWord(idx) {
+    if (!tools || !settings) return;
+    explainReq?.controller.abort();
+    const req = { controller: new AbortController() };
+    explainReq = req;
+    const { m, tokens } = tools;
+    const word = tokens[idx].text;
+    const lang = learnLang(settings.lang);
+    const native = nativeLang(settings.native);
+    const nativeCode = NATIVE_LANGS[native].code;
+    const key = `${native}|${lang}|${m.content}|${idx}`;
+
+    const cached = explanations.get(key);
+    if (cached) {
+      explainReq = null;
+      renderExplain(`<span lang="${nativeCode}">${escapeHtml(cached)}</span>`);
+      return;
+    }
+    renderExplain('<span class="muted"><span class="spin"></span></span>');
+    explainEl.setAttribute('aria-busy', 'true');
+    const marked = tokens.map((t, i) => (i === idx ? `⟦${t.text}⟧` : t.text)).join('');
+    try {
+      const text = await chatCompletion([
+        { role: 'system', content: explainPrompt(lang, native) },
+        { role: 'user', content: `Message:\n${marked}\n\nTapped word: ${word}` },
+      ], { reasoning: false, signal: req.controller.signal });
+      if (explainReq !== req) return; // another word was tapped, or the popup closed
+      explanations.set(key, text);
+      renderExplain(`<span lang="${nativeCode}">${escapeHtml(text)}</span>`);
+    } catch (e) {
+      if (explainReq !== req) return;
+      renderExplain(`<span class="err">${escapeHtml(e.message)}</span><button type="button" class="retry">Try again</button>`);
+      explainEl.querySelector('.retry').addEventListener('click', () => explainWord(idx));
+    } finally {
+      if (explainReq === req) explainReq = null;
+    }
+  }
+
+  toolsTextEl.addEventListener('click', e => {
+    const btn = e.target.closest('.word');
+    if (btn) selectWord(btn);
+  });
+  speakBtn.addEventListener('click', () => { if (tools) toggleSpeak(speechText(tools.m.content), speakBtn); });
+  $('tools-close').addEventListener('click', closeTools);
+  toolsEl.addEventListener('click', e => { if (e.target === toolsEl) closeTools(); }); // tap outside
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && tools) closeTools(); });
 
   // ---------- Chat flow ----------
   function addMessage(role, content) {
