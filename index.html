@@ -80,7 +80,7 @@
   }
   .avatar {
     flex: none; width: 40px; height: 40px; border-radius: 50%;
-    display: grid; place-items: center; font-size: 22px;
+    display: block; object-fit: cover; overflow: hidden;
     background: rgba(255,255,255,.18);
   }
   .title { flex: 1; min-width: 0; }
@@ -286,7 +286,7 @@
 
 <div id="app">
   <header>
-    <div class="avatar" id="avatar">🇬🇧</div>
+    <img class="avatar" id="avatar" src="avatar.png" alt="" width="40" height="40">
     <div class="title">
       <h1 id="chat-title">Language Buddy</h1>
       <div class="status" id="status">online</div>
@@ -645,7 +645,6 @@ The current state of our conversation follows as alternating messages between me
   }
   function applyHeader() {
     const lang = LANGS[settings?.lang] || LANGS.English;
-    $('avatar').textContent = lang.flag;
     $('chat-title').textContent = lang.title;
     document.title = lang.title;
     document.documentElement.lang = settings?.lang === 'German' ? 'de' : 'en';
