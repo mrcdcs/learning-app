@@ -350,17 +350,6 @@
     </div>
 
     <div class="field">
-      <label for="f-time">How many minutes every day?</label>
-      <select id="f-time">
-        <option value="5">5 minutes</option>
-        <option value="10" selected>10 minutes</option>
-        <option value="15">15 minutes</option>
-        <option value="20">20 minutes</option>
-        <option value="30">30 minutes</option>
-      </select>
-    </div>
-
-    <div class="field">
       <label for="f-speed">Reading speed</label>
       <select id="f-speed">
         <option value="0.6">Very slow</option>
@@ -428,7 +417,7 @@
   const DEFAULT_SPEED = 0.75;                // "Slow"
 
   const DEFAULT_PROMPT =
-`I'm learning [LEARNING_LANG]. My native language is [LEARNING_NATIVE]. My Level is beginner. I'm interested in [LEARNING_TOPICS]. I'm learning because [LEARNING_REASON]. I have about [LEARNING_TIME] minutes time per day for a conversation.
+`I'm learning [LEARNING_LANG]. My native language is [LEARNING_NATIVE]. My Level is beginner. I'm interested in [LEARNING_TOPICS]. I'm learning because [LEARNING_REASON].
 For writing in this chat:
 - Write in [LEARNING_LANG] at my level, using mostly common every day words.
 - Keep sentences short.
@@ -668,7 +657,6 @@ The current state of our conversation follows as alternating messages between me
       LEARNING_NATIVE: s.native || 'Vietnamese',
       LEARNING_REASON: s.reason,
       LEARNING_TOPICS: s.topics,
-      LEARNING_TIME: s.time,
     };
     return DEFAULT_PROMPT.replace(/\[(LEARNING_[A-Z]+)\]/g, (match, key) =>
       key in values ? String(values[key]) : match) + CONTEXT_NOTE;
@@ -1091,7 +1079,7 @@ Write only in ${native}; you may quote ${lang} words. Use plain text without mar
   const form = $('settings-form');
   const f = {
     key: $('f-key'), native: $('f-native'), lang: $('f-lang'), reason: $('f-reason'),
-    topics: $('f-topics'), time: $('f-time'), speed: $('f-speed'),
+    topics: $('f-topics'), speed: $('f-speed'),
   };
 
   // Fill the learning preferences (everything except the API key)
@@ -1100,7 +1088,6 @@ Write only in ${native}; you may quote ${lang} words. Use plain text without mar
     f.lang.value = s.lang || 'English';
     f.reason.value = s.reason ?? '';
     f.topics.value = s.topics ?? '';
-    f.time.value = String(s.time || 10);
     f.speed.value = String(SPEEDS.includes(s.speed) ? s.speed : DEFAULT_SPEED);
     const accent = ACCENTS.includes(s.accent) ? s.accent : DEFAULT_ACCENT;
     form.elements.accent.value = accent;
@@ -1150,7 +1137,6 @@ Write only in ${native}; you may quote ${lang} words. Use plain text without mar
       lang: f.lang.value,
       reason: f.reason.value.trim(),
       topics: f.topics.value.trim(),
-      time: Number(f.time.value),
       speed: Number(f.speed.value),
       accent: form.elements.accent.value || DEFAULT_ACCENT,
     };
