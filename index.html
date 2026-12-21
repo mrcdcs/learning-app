@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -581,7 +581,12 @@ The current state of our conversation follows as alternating messages between me
   const ringFill = $('ring-fill');
   const coarsePointer = matchMedia('(pointer: coarse)').matches;
 
-  // ---------- Viewport handling (iOS keyboard) ----------
+  // ---------- Viewport handling (on-screen keyboard) ----------
+  // The meta viewport above asks Chrome to resize the layout viewport with the
+  // keyboard (interactive-widget=resizes-content); otherwise its visual viewport
+  // stops a system-bar-height above the keyboard and this fixed shell floats
+  // there, leaving a gap. iOS ignores the hint, so we still track the visual
+  // viewport (which excludes the keyboard there).
   function fitViewport() {
     const vv = window.visualViewport;
     const root = document.documentElement.style;
