@@ -293,9 +293,10 @@
     background: color-mix(in srgb, var(--accent) 16%, var(--card));
     font-size: 17px; line-height: 1.45;
   }
-  #tools-explain .w { font-weight: 700; color: var(--accent-text); margin-right: 6px; }
   #tools-explain .muted { color: var(--muted); }
   #tools-explain .err { color: var(--danger); }
+  #tools-translate { flex: none; margin: 8px 16px 12px; font-size: 16px; line-height: 1.4; text-align: center; }
+  #tools-translate::before { content: '↓'; display: block; font-size: 36px; line-height: 1; margin-bottom: 6px; color: var(--muted); }
   #tools-error { flex: none; margin: 10px 16px 0; color: var(--danger); font-size: 14px; text-align: center; }
   #tools button.retry {
     margin-left: 6px; border: 1px solid currentColor; background: transparent; color: inherit;
@@ -446,6 +447,7 @@
     </button>
     <div id="tools-text"></div>
     <div id="tools-explain" aria-live="polite" hidden></div>
+    <div id="tools-translate" aria-live="polite" hidden></div>
     <div id="tools-error" role="alert" hidden></div>
     <div class="tool-bar">
       <button type="button" class="speed-tool" id="tools-slower" aria-label="Read more slowly" title="Read more slowly">🐢</button>
@@ -988,6 +990,7 @@ When I make mistakes in ${lang}, help me gently so I keep enjoying the conversat
   const toolsEl = $('tools');
   const toolsTextEl = $('tools-text');
   const explainEl = $('tools-explain');
+  const translateEl = $('tools-translate');
   const toolsErrorEl = $('tools-error');
   const speakBtn = $('tools-speak');
   const slowerBtn = $('tools-slower');
@@ -995,8 +998,10 @@ When I make mistakes in ${lang}, help me gently so I keep enjoying the conversat
   const SPEAKER_ICONS = speakBtn.innerHTML; // play / stop / loading, same as the big button
   const WORD_RE = /[\p{L}\p{M}\p{N}]+(?:['’-][\p{L}\p{M}\p{N}]+)*/gu;
   const explanations = new Map(); // `${native}|${lang}|${message}|${word index}` -> explanation
+  const translations = new Map(); // `${native}|${lang}|${message}` -> translation
   let tools = null;               // { m, tokens, opener, restoreFocus } while the popup is open
-  let explainReq = null;          // { controller } for the explanation being loaded
+  let explainReq = null;          // request for the explanation being loaded
+  let translateReq = null;        // request for the message translation being loaded
 
   // Split a line into words and the text between them (spaces, punctuation, emoji)
   function tokenize(line) {
@@ -1046,6 +1051,7 @@ When I make mistakes in ${lang}, help me gently so I keep enjoying the conversat
     showToolsError(null);
     setSpeakState(speakBtn, 'idle');
     updateSpeedButtons();
+    translateMessage(m);
     toolsEl.classList.add('open');
     $('tools-close').focus({ preventScroll: true });
   }
@@ -1053,8 +1059,10 @@ When I make mistakes in ${lang}, help me gently so I keep enjoying the conversat
   function closeTools() {
     if (!tools) return;
     stopSpeaking();
-    explainReq?.controller.abort();
+    explainReq?.abort();
     explainReq = null;
+    translateReq?.abort();
+    translateReq = null;
     toolsEl.classList.remove('open');
     const { opener, restoreFocus } = tools;
     tools = null;
@@ -1075,7 +1083,7 @@ When I make mistakes in ${lang}, help me gently so I keep enjoying the conversat
     const sayBtn = explainEl.querySelector('.say');
     if (prev === btn) { // tap again to unselect
       if (sayBtn && player?.btn === sayBtn) stopSpeaking();
-      explainReq?.controller.abort();
+      explainReq?.abort();
       explainReq = null;
       explainEl.hidden = true;
       return;
@@ -1086,7 +1094,7 @@ When I make mistakes in ${lang}, help me gently so I keep enjoying the conversat
     explainEl.hidden = false;
     explainEl.innerHTML =
       `<button type="button" class="say" data-state="idle" data-label="Read the word">${SPEAKER_ICONS}</button>` +
-      `<span class="w" lang="${escapeHtml(toolsTextEl.lang)}">${escapeHtml(word)}</span><span class="body"></span>`;
+      `<span class="body"></span>`;
     const say = explainEl.querySelector('.say');
     setSpeakState(say, 'idle');
     say.addEventListener('click', () => toggleSpeak(word, say));
@@ -1102,46 +1110,96 @@ When I make mistakes in ${lang}, help me gently so I keep enjoying the conversat
   function explainPrompt(lang, native) {
     return `You help a beginner who is learning ${lang}. Their native language is ${native}.
 They tapped one word in a chat message because they want to understand it. The tapped word is marked like ⟦this⟧.
-Explain in ${native} what this word means here, in the context of the whole message, in one or two short and simple sentences. You can give the ${native} translation of the word.
+Explain in ${native} what this word means here, in the context of the whole message, in one short and simple sentence. You can include the ${native} translation of the word.
 Write only in ${native}; you may quote ${lang} words. Use plain text without markdown. Don't translate or repeat the whole message.`;
+  }
+
+  // Learning and native language plus the native HTML lang code
+  function languagePair() {
+    const lang = learnLang(settings.lang);
+    const native = nativeLang(settings.native);
+    return { lang, native, nativeCode: NATIVE_LANGS[native].code };
+  }
+
+  // Recent conversation, ending at the message in the tools window
+  function translateContext(m) {
+    const i = conversation.indexOf(m);
+    const upTo = i === -1 ? [...conversation, m] : conversation.slice(0, i + 1);
+    return upTo.slice(-6)
+      .map(x => `${x.role === 'assistant' ? 'Buddy' : 'Me'}: ${plainText(x.content)}`)
+      .join('\n');
+  }
+
+  async function translateMessage(m) {
+    if (!settings) return;
+    translateReq?.abort();
+    const req = new AbortController();
+    translateReq = req;
+    translateEl.hidden = true;
+    translateEl.textContent = '';
+
+    const { lang, native, nativeCode } = languagePair();
+    const message = plainText(m.content.replace(/^💡.*$/gm, '')); // correction tips stay untranslated
+    const key = `${native}|${lang}|${m.content}`;
+
+    let text = message && translations.get(key);
+    if (message && !text) {
+      try {
+        text = await chatCompletion([
+          { role: 'system', content:
+            `You help a beginner who is learning ${lang}. Their native language is ${native}.\n` +
+            `Translate this chat message into ${native}. Use the conversation around it as context, ` +
+            `so the translation is correct in this conversation.\n` +
+            `Write only the ${native} translation, in natural ${native}, with no quotes and no markdown.` },
+          { role: 'user', content: `Conversation:\n${translateContext(m)}\n\nMessage to translate:\n${message}` },
+        ], { reasoning: false, signal: req.signal });
+        translations.set(key, text);
+      } catch {
+        // explanation errors already show a retry button; skip a failed translation quietly
+      }
+    }
+    if (translateReq !== req) return; // popup closed while loading
+    translateReq = null;
+    if (!text) return;
+    translateEl.lang = nativeCode;
+    translateEl.textContent = text;
+    translateEl.hidden = false;
   }
 
   async function explainWord(idx) {
     if (!tools || !settings) return;
-    explainReq?.controller.abort();
-    const req = { controller: new AbortController() };
+    explainReq?.abort();
+    const req = new AbortController();
     explainReq = req;
     const { m, tokens } = tools;
     const word = tokens[idx].text;
-    const lang = learnLang(settings.lang);
-    const native = nativeLang(settings.native);
-    const nativeCode = NATIVE_LANGS[native].code;
+    const { lang, native, nativeCode } = languagePair();
     const key = `${native}|${lang}|${m.content}|${idx}`;
 
-    const cached = explanations.get(key);
-    if (cached) {
+    let text = explanations.get(key);
+    if (text) {
       explainReq = null;
-      renderExplain(`<span lang="${nativeCode}">${escapeHtml(cached)}</span>`);
-      return;
+    } else {
+      renderExplain('');
+      explainEl.setAttribute('aria-busy', 'true');
+      const marked = tokens.map((t, i) => (i === idx ? `⟦${t.text}⟧` : t.text)).join('');
+      try {
+        text = await chatCompletion([
+          { role: 'system', content: explainPrompt(lang, native) },
+          { role: 'user', content: `Message:\n${marked}\n\nTapped word: ${word}` },
+        ], { reasoning: false, signal: req.signal });
+        if (explainReq !== req) return; // another word was tapped, or the popup closed
+        explainReq = null;
+        explanations.set(key, text);
+      } catch (e) {
+        if (explainReq !== req) return;
+        explainReq = null;
+        renderExplain(`<span class="err">${escapeHtml(e.message)}</span><button type="button" class="retry">Try again</button>`);
+        explainEl.querySelector('.retry').addEventListener('click', () => explainWord(idx));
+        return;
+      }
     }
-    renderExplain('<span class="muted"><span class="spin"></span></span>');
-    explainEl.setAttribute('aria-busy', 'true');
-    const marked = tokens.map((t, i) => (i === idx ? `⟦${t.text}⟧` : t.text)).join('');
-    try {
-      const text = await chatCompletion([
-        { role: 'system', content: explainPrompt(lang, native) },
-        { role: 'user', content: `Message:\n${marked}\n\nTapped word: ${word}` },
-      ], { reasoning: false, signal: req.controller.signal });
-      if (explainReq !== req) return; // another word was tapped, or the popup closed
-      explanations.set(key, text);
-      renderExplain(`<span lang="${nativeCode}">${escapeHtml(text)}</span>`);
-    } catch (e) {
-      if (explainReq !== req) return;
-      renderExplain(`<span class="err">${escapeHtml(e.message)}</span><button type="button" class="retry">Try again</button>`);
-      explainEl.querySelector('.retry').addEventListener('click', () => explainWord(idx));
-    } finally {
-      if (explainReq === req) explainReq = null;
-    }
+    renderExplain(`<span lang="${nativeCode}">${escapeHtml(text)}</span>`);
   }
 
   toolsTextEl.addEventListener('click', e => {
