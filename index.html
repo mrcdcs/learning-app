@@ -384,11 +384,6 @@
     </div>
 
     <div class="field">
-      <label for="f-reason">Why do you want to learn?</label>
-      <textarea id="f-reason" rows="2" placeholder="For example: I want to travel. I want to talk to people."></textarea>
-    </div>
-
-    <div class="field">
       <label for="f-topics">What do you like?</label>
       <textarea id="f-topics" rows="2" placeholder="For example: food, football, music, movies"></textarea>
     </div>
@@ -473,38 +468,36 @@
   const EFFORT_GOALS = { little: 50, normal: 100, lot: 200 };
   const DEFAULT_EFFORT = 'normal';
 
-  const DEFAULT_PROMPT =
-`I'm learning [LEARNING_LANG]. My native language is [LEARNING_NATIVE]. My Level is beginner. I'm interested in [LEARNING_TOPICS]. I'm learning because [LEARNING_REASON].
-For writing in this chat:
-- Write in [LEARNING_LANG] at my level, using mostly common every day words.
-- Keep sentences short.
-- Don't translate anything in my native language unless I ask for it.
-- Write like a real person texting on their phone: short messages, usually one or two sentences each. No greeting or sign-off after the chat has started.
-- Most replies are one message. Sometimes, when it feels natural, send two or three short messages one after another, like real texting: put an empty line between them. Not every time — only sometimes. Never put an empty line inside one message.
-- Vary your replies. Don't follow the same shape every time. You don't need a question in every message: sometimes just react, say what you think, or share one small thing about yourself and let me continue. Don't always start with a reaction and end with a question.
+  function buildSystemPrompt(s) {
+    const lang = s.lang || 'English';
+    const native = s.native || 'Vietnamese';
+    const topics = (s.topics || '').trim();
+    return `I'm learning ${lang}. My native language is ${native}. My level: judge it from our past conversation; if you're not sure, assume beginner. ${topics ? `I'm interested in ${topics}.` : ''}
+
+Write in ${lang} at my level, using mostly common everyday words and short sentences. Don't translate into my native language unless I ask.
+
+Reply like a real person texting on a phone, with only your next chat message as plain text (no headings, tables, or notes about these instructions):
+- Always answer what I said first, like a friendly chat partner.
+- Usually send one short message of one or two sentences.
+- Only sometimes, when it feels natural, send two or three short messages one after another, with an empty line between them. Never do this on two replies in a row, and never put an empty line inside one message.
+- Vary your replies. Don't repeat the same shape, opener, or wording again and again. Sometimes just react, sometimes share a small thought about yourself, and now and then ask a simple follow-up question to keep the chat going. Don't end with a question every single time.
+- No greeting or sign-off once the chat has started.
 - Emojis are fine, but don't put one in every message.
 
-Style examples (only to show the natural, varied style — don't copy their content):
+Style examples (just to show the natural style — don't copy their content):
 Me: I'm good, thanks for asking
 You: Glad to hear it! 😊
 Me: I like football and cooking
 You: Football and cooking, nice mix. I'm terrible at cooking, honestly.
 Me: Yesterday I go to the beach
-You: Oh nice, you went to the beach!
+You: Oh nice, you went to the beach! I hope you had fun.
 
-Was the water warm?
-
-When I make mistakes in [LEARNING_LANG], help me gently, so I keep enjoying the conversation:
-- Always answer what I said first. Keep the conversation going, like a friendly chat partner.
-- If I make a mistake, use the correct form naturally in your answer. Don't say that I made a mistake. For example, if I write "I go to market yesterday", you can write "Oh nice, you went to the market yesterday! I hope you found something tasty.".
-- Only if a mistake is repeated, or you can't understand me well, add one short tip on a new last line of your last message (no empty line before it). Start it with 💡 and show it with a small example, like: 💡 "I go yesterday" → "I went yesterday". Give at most one tip in a message. Use simple words and no grammar terms.
-- Ignore small things that don't matter in a chat: capital letters, missing punctuation, and single typos that are easy to understand.
-- Be warm and encouraging. Sometimes praise real progress, for example a new word or a longer sentence. If I use a form correctly after a tip, say so very briefly.`;
-
-  const CONTEXT_NOTE =
-`
-
-The current state of our conversation follows as alternating messages between me (user) and you (assistant). Respond with only your next chat message. It will be displayed to me directly in a mobile chat app, so keep it short and conversational, use plain text without headings or tables, and don't add any notes about these instructions.`;
+When I make mistakes in ${lang}, help me gently so I keep enjoying the conversation:
+- If I make a mistake, use the correct form naturally in your answer. Don't point out that I made a mistake. For example, if I write "I go to market yesterday", you can write "Oh nice, you went to the market yesterday! I hope you found something tasty."
+- Only if a mistake is repeated, or you can't understand me well, add one short tip on a new last line of your last message (no empty line before it). Start it with 💡 and show a small example, like: 💡 "I go yesterday" → "I went yesterday". Give at most one tip per message. Use simple words and no grammar terms.
+- Ignore small things that don't matter in chat: capital letters, missing punctuation, and single typos that are easy to understand.
+- Be warm and encouraging. Sometimes praise real progress, like a new word or a longer sentence. If I use a form correctly after a tip, say so very briefly.`;
+  }
 
   const LANGS = {
     // voice = Fish Audio voice ID (https://fish.audio): "Sarah" and "Christa deutsch"
@@ -583,6 +576,9 @@ The current state of our conversation follows as alternating messages between me
   let conversation = loadConversation(conversationLang);
   let daily = loadDaily(); // points earned today, reset at midnight
   let busy = false;
+  let checkInTimer = null;
+  let checkInDone = false;
+  let typedSinceSend = false;
 
   // ---------- DOM ----------
   const $ = id => document.getElementById(id);
@@ -730,25 +726,16 @@ The current state of our conversation follows as alternating messages between me
   }
 
   // ---------- Model ----------
-  // Picked at random per reply to break the "reaction + emoji + question" loop
+  // Picked at random per reply to vary tone and length without overdoing any one style
   const TURN_NUDGES = [
-    'For this reply only: just react to what I said. No question.',
+    'For this reply only: just react to what I said, with no question.',
     'For this reply only: share a short thought or small thing about yourself.',
     'For this reply only: ask me one simple follow-up question.',
-    'For this reply only: say what you think or feel about it, and keep it to one sentence.',
-    'For this reply only: send two short separate messages.',
+    'For this reply only: react to what I said and ask me one simple follow-up question.',
+    'For this reply only: keep it to one short message.',
   ];
-
-  function buildSystemPrompt(s) {
-    const values = {
-      LEARNING_LANG: s.lang,
-      LEARNING_NATIVE: s.native || 'Vietnamese',
-      LEARNING_REASON: s.reason,
-      LEARNING_TOPICS: s.topics,
-    };
-    return DEFAULT_PROMPT.replace(/\[(LEARNING_[A-Z]+)\]/g, (match, key) =>
-      key in values ? String(values[key]) : match) + CONTEXT_NOTE;
-  }
+  const CHECK_IN_NUDGE =
+    'For this reply only: I have not replied to your last message yet. Do not repeat or rephrase anything you already said. Send one short follow-up message that continues from your last message and asks me one simple question to keep the conversation going.';
 
   function apiError(status, data) {
     if (data?.error?.message) console.warn('OpenRouter error:', data.error.message);
@@ -769,8 +756,7 @@ The current state of our conversation follows as alternating messages between me
     return out.length ? out : [text.trim()];
   }
 
-  function callModel(history) {
-    const nudge = TURN_NUDGES[Math.floor(Math.random() * TURN_NUDGES.length)];
+  function callModel(history, nudge = TURN_NUDGES[Math.floor(Math.random() * TURN_NUDGES.length)]) {
     // Rejoin consecutive messages from the same role with an empty line, so the
     // model sees multi-bubble replies the way it wrote them.
     const merged = [];
@@ -779,11 +765,13 @@ The current state of our conversation follows as alternating messages between me
       if (last && last.role === m.role) last.content += '\n\n' + m.content;
       else merged.push({ role: m.role, content: m.content });
     }
-    return chatCompletion([
+    const messages = [
       { role: 'system', content: buildSystemPrompt(settings) },
       ...merged,
       { role: 'system', content: nudge },
-    ]);
+    ];
+    console.log('Prompt sent:\n' + JSON.stringify(messages, null, 2));
+    return chatCompletion(messages);
   }
 
   // `signal` lets the caller cancel; `reasoning: false` gives faster answers for small tasks
@@ -1232,24 +1220,51 @@ Reply with JSON only and nothing else, for example: {"length":1,"relevance":2,"c
     if (trimmed) renderAll(); else appendMessage(m);
   }
 
-  async function respond() {
+  function cancelCheckIn() {
+    clearTimeout(checkInTimer);
+    checkInTimer = null;
+  }
+
+  function scheduleCheckIn() {
+    cancelCheckIn();
+    if (checkInDone) return;
+    const last = [...conversation].reverse().find(m => m.role === 'assistant');
+    if (last && /[?？]/.test(last.content)) { checkInDone = true; return; }
+    checkInTimer = setTimeout(() => {
+      checkInTimer = null;
+      if (checkInDone) return;
+      checkInDone = true;
+      if (busy || !settings || typedSinceSend || inputEl.value.trim()) return;
+      respond(CHECK_IN_NUDGE, false);
+    }, 5000 + Math.random() * 5000);
+  }
+
+  async function respond(nudge, allowCheckIn = true) {
     if (busy || !settings) return;
     busy = true;
     updateSendButton();
     clearErrors();
     setStatus('writing…');
+    await new Promise(r => setTimeout(r, 500 + Math.random() * 500));
     showTyping();
+    let ok = false;
     try {
-      const reply = await callModel(conversation);
+      const reply = await callModel(conversation, nudge);
+      for (const part of splitReply(reply)) {
+        const words = part.trim().split(/\s+/).filter(Boolean).length;
+        await new Promise(r => setTimeout(r, Math.min(words * 100, 2500)));
+        addMessage('assistant', part);
+      }
       hideTyping();
-      for (const part of splitReply(reply)) addMessage('assistant', part);
+      ok = true;
     } catch (e) {
       hideTyping();
-      showError(e.message);
+      showError(e.message, () => respond(nudge, allowCheckIn));
     } finally {
       busy = false;
       setStatus('online');
       updateSendButton();
+      if (ok && allowCheckIn) scheduleCheckIn();
     }
   }
 
@@ -1257,6 +1272,9 @@ Reply with JSON only and nothing else, for example: {"length":1,"relevance":2,"c
     text = (text ?? inputEl.value).trim();
     if (!text || busy) return;
     if (!settings) { openSettings(true); return; }
+    cancelCheckIn();
+    checkInDone = false;
+    typedSinceSend = false;
     clearErrors();
     const buddyText = [...conversation].reverse().find(m => m.role === 'assistant')?.content;
     addMessage('user', text);
@@ -1272,7 +1290,10 @@ Reply with JSON only and nothing else, for example: {"length":1,"relevance":2,"c
     updateSendButton();
   }
 
-  inputEl.addEventListener('input', autoGrow);
+  inputEl.addEventListener('input', () => {
+    typedSinceSend = true;
+    autoGrow();
+  });
   inputEl.addEventListener('keydown', e => {
     // Desktop: Enter sends, Shift+Enter = newline. Touch devices: Enter = newline (like WhatsApp).
     if (e.key === 'Enter' && !e.shiftKey && !coarsePointer && !e.isComposing) {
@@ -1287,6 +1308,8 @@ Reply with JSON only and nothing else, for example: {"length":1,"relevance":2,"c
   $('clear-btn').addEventListener('click', () => {
     if (!conversation.length) return;
     if (!confirm('Delete all messages? You cannot get them back.')) return;
+    cancelCheckIn();
+    checkInDone = true;
     conversation = [];
     saveConversation();
     renderAll();
@@ -1295,7 +1318,7 @@ Reply with JSON only and nothing else, for example: {"length":1,"relevance":2,"c
   // ---------- Settings ----------
   const form = $('settings-form');
   const f = {
-    key: $('f-key'), native: $('f-native'), lang: $('f-lang'), reason: $('f-reason'),
+    key: $('f-key'), native: $('f-native'), lang: $('f-lang'),
     topics: $('f-topics'), effort: $('f-effort'), speed: $('f-speed'),
   };
 
@@ -1303,7 +1326,6 @@ Reply with JSON only and nothing else, for example: {"length":1,"relevance":2,"c
   function fillPreferences(s) {
     f.native.value = s.native || 'Vietnamese';
     f.lang.value = s.lang || 'English';
-    f.reason.value = s.reason ?? '';
     f.topics.value = s.topics ?? '';
     f.effort.value = EFFORT_GOALS[s.effort] ? s.effort : DEFAULT_EFFORT;
     f.speed.value = String(SPEEDS.includes(s.speed) ? s.speed : DEFAULT_SPEED);
@@ -1353,7 +1375,6 @@ Reply with JSON only and nothing else, for example: {"length":1,"relevance":2,"c
       apiKey,
       native: f.native.value,
       lang: f.lang.value,
-      reason: f.reason.value.trim(),
       topics: f.topics.value.trim(),
       effort: EFFORT_GOALS[f.effort.value] ? f.effort.value : DEFAULT_EFFORT,
       speed: Number(f.speed.value),
@@ -1366,6 +1387,8 @@ Reply with JSON only and nothing else, for example: {"length":1,"relevance":2,"c
     // Each learning language has its own conversation
     const switched = learnLang(settings.lang) !== conversationLang;
     if (switched) {
+      cancelCheckIn();
+      checkInDone = true;
       conversationLang = learnLang(settings.lang);
       conversation = loadConversation(conversationLang);
     }
