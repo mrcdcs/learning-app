@@ -302,12 +302,19 @@
     border-radius: 16px; padding: 1px 12px; font-size: 14px;
   }
   [hidden] { display: none !important; }
-  .tool-bar { flex: none; display: flex; justify-content: center; gap: 16px; padding: 14px 16px 18px; }
+  .tool-bar { flex: none; display: flex; align-items: center; justify-content: center; gap: 16px; padding: 14px 16px 18px; }
   .tool {
     flex: none; width: 60px; height: 60px; border: 0; border-radius: 50%; padding: 0;
     background: var(--accent); color: var(--accent-fg); display: grid; place-items: center;
   }
   .tool:active { filter: brightness(.9); }
+  .speed-tool {
+    flex: none; min-width: 48px; height: 48px; border: 0; border-radius: 24px; padding: 0 12px;
+    background: color-mix(in srgb, var(--accent) 22%, var(--card)); color: var(--accent-text);
+    font-size: 22px; line-height: 1; display: grid; place-items: center;
+  }
+  .speed-tool:active { filter: brightness(.92); }
+  .speed-tool:disabled { opacity: .4; }
   .tool svg { width: 28px; height: 28px; fill: currentColor; }
   .tool .spin { width: 24px; height: 24px; border-width: 3px; }
   #tools-explain .say {
@@ -441,11 +448,13 @@
     <div id="tools-explain" aria-live="polite" hidden></div>
     <div id="tools-error" role="alert" hidden></div>
     <div class="tool-bar">
+      <button type="button" class="speed-tool" id="tools-slower" aria-label="Read more slowly" title="Read more slowly">🐢</button>
       <button type="button" class="tool" id="tools-speak" data-state="idle" aria-label="Read out loud" title="Read out loud">
         <svg class="i-play" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
         <svg class="i-stop" viewBox="0 0 24 24"><path d="M7 7h10v10H7z"/></svg>
         <span class="spin"></span>
       </button>
+      <button type="button" class="speed-tool" id="tools-faster" aria-label="Read faster" title="Read faster">🐇</button>
     </div>
   </div>
 </div>
@@ -890,6 +899,29 @@ When I make mistakes in ${lang}, help me gently so I keep enjoying the conversat
     speak(text, btn);
   }
 
+  function currentSpeed() {
+    return SPEEDS.includes(settings?.speed) ? settings.speed : DEFAULT_SPEED;
+  }
+
+  function updateSpeedButtons() {
+    const i = SPEEDS.indexOf(currentSpeed());
+    slowerBtn.disabled = i <= 0;
+    fasterBtn.disabled = i >= SPEEDS.length - 1;
+  }
+
+  // Step the reading speed down (-1) or up (+1)
+  function changeSpeed(delta) {
+    const i = SPEEDS.indexOf(currentSpeed());
+    const next = SPEEDS[i + delta];
+    if (!settings || next === undefined) return;
+    settings.speed = next;
+    saveSettings(settings);
+    if (f.speed) f.speed.value = String(next);
+    updateSpeedButtons();
+    // If something is being read, restart it at the new speed
+    if (player?.text) speak(player.text, player.btn);
+  }
+
   // Read `text` out loud; `btn` (optional) shows loading / playing / stop
   async function speak(text, btn = null) {
     stopSpeaking();
@@ -958,6 +990,8 @@ When I make mistakes in ${lang}, help me gently so I keep enjoying the conversat
   const explainEl = $('tools-explain');
   const toolsErrorEl = $('tools-error');
   const speakBtn = $('tools-speak');
+  const slowerBtn = $('tools-slower');
+  const fasterBtn = $('tools-faster');
   const SPEAKER_ICONS = speakBtn.innerHTML; // play / stop / loading, same as the big button
   const WORD_RE = /[\p{L}\p{M}\p{N}]+(?:['’-][\p{L}\p{M}\p{N}]+)*/gu;
   const explanations = new Map(); // `${native}|${lang}|${message}|${word index}` -> explanation
@@ -1011,6 +1045,7 @@ When I make mistakes in ${lang}, help me gently so I keep enjoying the conversat
     explainEl.hidden = true;
     showToolsError(null);
     setSpeakState(speakBtn, 'idle');
+    updateSpeedButtons();
     toolsEl.classList.add('open');
     $('tools-close').focus({ preventScroll: true });
   }
@@ -1365,6 +1400,8 @@ Reply with JSON only and nothing else, for example: {"length":1,"relevance":2,"c
     settingsEl.classList.remove('open');
   }
 
+  slowerBtn.addEventListener('click', () => changeSpeed(-1));
+  fasterBtn.addEventListener('click', () => changeSpeed(1));
   $('settings-btn').addEventListener('click', () => openSettings(false));
   $('settings-close').addEventListener('click', closeSettings);
   // Preview the color right away; it is only stored when Save is pressed
