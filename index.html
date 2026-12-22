@@ -105,23 +105,24 @@
     15%, 70% { opacity: 1; }
     100% { opacity: 0; transform: translate(-50%, -22px); }
   }
-  .goal {
-    position: fixed; inset: 0; z-index: 50; display: grid; place-items: center;
-    pointer-events: none; animation: goal-fade 4s ease forwards;
+  .goal-burst {
+    position: absolute; inset: 0; z-index: 2; display: grid; place-items: center;
+    font-size: 32px; line-height: 1; pointer-events: none;
+    filter: drop-shadow(0 2px 4px rgba(0,0,0,.35));
+    animation: goal-burst 3s ease forwards;
   }
-  .goal > * { grid-area: 1 / 1; }
-  .goal-heart { font-size: 50vmin; line-height: 1; animation: goal-pulse 1s ease-in-out; }
-  .goal-text {
-    max-width: 36vmin; text-align: center; transform: translateY(-6%);
-    font-size: 5vmin; font-weight: 800; line-height: 1.15; color: #fff;
-    text-shadow: 0 1px 3px rgba(0,0,0,.6);
+  @keyframes goal-burst {
+    0% { opacity: 0; transform: scale(.3) rotate(-20deg); }
+    10% { opacity: 1; transform: scale(1.3) rotate(8deg); }
+    20% { transform: scale(1) rotate(-5deg); }
+    30% { transform: scale(1.15) rotate(4deg); }
+    40%, 82% { opacity: 1; transform: scale(1) rotate(0); }
+    100% { opacity: 0; transform: scale(1); }
   }
-  @keyframes goal-fade { 0% { opacity: 0; } 6%, 86% { opacity: 1; } 100% { opacity: 0; } }
-  @keyframes goal-pulse { 0% { transform: scale(.6); } 40% { transform: scale(1.15); } 70% { transform: scale(.95); } 100% { transform: scale(1); } }
   @keyframes fade-only { 0% { opacity: 0; } 15%, 70% { opacity: 1; } 100% { opacity: 0; } }
   @media (prefers-reduced-motion: reduce) {
     .ring circle { transition: none; }
-    .goal-heart { animation: none; }
+    .goal-burst { animation: none; }
     .points-float { animation-name: fade-only; }
   }
   .title { flex: 1; min-width: 0; }
@@ -593,6 +594,7 @@ When I make mistakes in ${lang}, help me gently so I keep enjoying the conversat
   let conversation = loadConversation(conversationLang);
   let daily = loadDaily(); // points earned today, reset at midnight
   let busy = false;
+  let congratsPending = false; // goal reached while the buddy was still replying
   let checkInTimer = null;
   let checkInDone = false;
   let typedSinceSend = false;
@@ -1251,13 +1253,59 @@ Write only in ${native}; you may quote ${lang} words. Use plain text without mar
     avatarWrap.appendChild(el);
     el.addEventListener('animationend', () => el.remove());
   }
+  function showGoalBurst() {
+    avatarWrap.querySelector('.goal-burst')?.remove();
+    const el = document.createElement('span');
+    el.className = 'goal-burst';
+    el.textContent = '🎊';
+    el.setAttribute('aria-hidden', 'true');
+    avatarWrap.appendChild(el);
+    setTimeout(() => el.remove(), 3000);
+  }
+  function goalCongratsPrompt() {
+    const lang = learnLang(settings?.lang);
+    return `You are my friendly ${lang} language buddy. I just reached my daily learning goal today. Write one short, warm congratulation message to me in ${lang}, using simple everyday words that a beginner understands.
+Include 3 or 4 suitable, joyful emojis in the message, and no other emojis.
+Reply with only the message as plain text. No markdown, no quotes, no notes about these instructions.`;
+  }
+  async function generateGoalCongrats() {
+    const messages = [
+      { role: 'system', content: goalCongratsPrompt() },
+      { role: 'user', content: 'Please congratulate me now.' },
+    ];
+    return chatCompletion(messages, { reasoning: false });
+  }
+  function maybeSendCongrats() {
+    if (!congratsPending || busy || !settings?.apiKey) return;
+    congratsPending = false;
+    sendGoalCongrats();
+  }
+  async function sendGoalCongrats() {
+    busy = true;
+    updateSendButton();
+    setStatus('writing…');
+    await new Promise(r => setTimeout(r, 500 + Math.random() * 500));
+    showTyping();
+    try {
+      const reply = (await generateGoalCongrats()).trim();
+      const words = reply.split(/\s+/).filter(Boolean).length;
+      await new Promise(r => setTimeout(r, Math.min(words * 100, 2500)));
+      hideTyping();
+      addMessage('assistant', reply);
+    } catch (e) {
+      hideTyping();
+      console.warn('Could not send goal congrats:', e.message);
+    } finally {
+      busy = false;
+      setStatus('online');
+      updateSendButton();
+      maybeSendCongrats();
+    }
+  }
   function celebrateGoal() {
-    const el = document.createElement('div');
-    el.className = 'goal';
-    el.setAttribute('role', 'status');
-    el.innerHTML = '<div class="goal-heart" aria-hidden="true">❤️</div><div class="goal-text">Daily goal reached!</div>';
-    document.body.appendChild(el);
-    setTimeout(() => el.remove(), 4000);
+    showGoalBurst();
+    congratsPending = true;
+    maybeSendCongrats();
   }
   function addPoints(n) {
     checkNewDay();
@@ -1370,6 +1418,7 @@ Reply with JSON only and nothing else, for example: {"length":1,"relevance":2,"c
       setStatus('online');
       updateSendButton();
       if (ok && allowCheckIn) scheduleCheckIn();
+      maybeSendCongrats();
     }
   }
 
