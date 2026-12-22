@@ -256,7 +256,11 @@
   .swatch input:focus-visible + span { outline: 2px dashed var(--text); outline-offset: 6px; }
   .actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; margin-top: 4px; }
   .actions .btn { min-width: 120px; }
-  .form-error { color: var(--danger); font-size: 14px; margin: 0 0 10px; min-height: 1em; }
+  .form-error {
+    max-width: 90%; margin: 0 auto 12px; padding: 8px 12px; border-radius: 8px;
+    background: var(--card); color: var(--danger); font-size: 14px; text-align: center;
+    box-shadow: var(--shadow);
+  }
 
   /* ---------- Message tools (popup) ---------- */
   #tools {
@@ -302,6 +306,7 @@
     margin-left: 6px; border: 1px solid currentColor; background: transparent; color: inherit;
     border-radius: 16px; padding: 1px 12px; font-size: 14px;
   }
+  #tools-explain button.retry { display: block; margin: 8px auto 0; }
   [hidden] { display: none !important; }
   .tool-bar { flex: none; display: flex; align-items: center; justify-content: center; gap: 16px; padding: 14px 16px 18px; }
   .tool {
@@ -369,12 +374,14 @@
     </button>
   </div>
   <form id="settings-form" novalidate>
+    <div class="form-error" id="form-error" role="alert" hidden></div>
     <p class="intro" id="settings-intro">Hello! Please fill in this page. Then you can start. You can change it later with the ⚙️ button.</p>
 
     <div class="field">
       <label for="f-key">Your OpenRouter key</label>
       <input id="f-key" class="key" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
-        data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" placeholder="sk-or-v1-…">    </div>
+        data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" placeholder="sk-or-v1-…">
+    </div>
 
     <div class="field">
       <label for="f-native">My language</label>
@@ -432,10 +439,8 @@
       </div>
     </div>
 
-    <p class="form-error" id="form-error"></p>
     <div class="actions">
       <button type="button" class="btn secondary" id="settings-reset">Reset</button>
-      <button type="submit" class="btn" id="settings-save">Save</button>
     </div>
   </form>
 </div>
@@ -470,7 +475,6 @@
   const MODEL = 'deepseek/deepseek-v4.1-flash-1214';
   const SETTINGS_KEY = 'lb_settings';       // cookie name (localStorage fallback uses same key)
   const CONVERSATION_KEY_PREFIX = 'lb_conversation_'; // localStorage, one conversation per learning language
-  const LEGACY_CONVERSATION_KEY = 'lb_conversation';  // single conversation used before per-language storage
   const MAX_CONTEXT_MESSAGES = 60;           // most recent messages sent to the model (and kept in storage)
   const REQUEST_TIMEOUT_MS = 120000;
   const TTS_URL = 'https://openrouter.ai/api/v1/audio/speech';
@@ -572,12 +576,6 @@ When I make mistakes in ${lang}, help me gently so I keep enjoying the conversat
   }
   function loadConversation(lang) {
     const key = conversationKey(lang);
-    // One-time move of the old single conversation into the language active at upgrade
-    const legacy = ls.get(LEGACY_CONVERSATION_KEY);
-    if (legacy !== null) {
-      if (ls.get(key) === null) ls.set(key, legacy);
-      ls.del(LEGACY_CONVERSATION_KEY);
-    }
     try {
       const c = JSON.parse(ls.get(key) || '[]');
       return Array.isArray(c) ? c.filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string').slice(-MAX_CONTEXT_MESSAGES) : [];
@@ -758,7 +756,7 @@ When I make mistakes in ${lang}, help me gently so I keep enjoying the conversat
 
   function apiError(status, data) {
     if (data?.error?.message) console.warn('OpenRouter error:', data.error.message);
-    if (status === 401) return new Error('Your key is not right. Please check it in Settings (⚙️).');
+    if (status === 401) return new Error('Your key is not right. Please check it in Settings.');
     if (status === 402) return new Error('You have no money left on OpenRouter.');
     if (status === 429) return new Error('Too many messages. Please wait a little. Then try again.');
     return new Error(`Something went wrong (error ${status}). Please try again.`);
@@ -818,7 +816,7 @@ When I make mistakes in ${lang}, help me gently so I keep enjoying the conversat
     } catch (e) {
       throw new Error(e.name === 'AbortError'
         ? 'This is taking too long. Please try again.'
-        : 'No internet. Please check your internet.');
+        : 'Please check your internet connection.');
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener('abort', abort);
@@ -870,7 +868,7 @@ When I make mistakes in ${lang}, help me gently so I keep enjoying the conversat
       return await res.arrayBuffer();
     } catch (e) {
       if (e.name === 'AbortError') throw new Error('This is taking too long. Please try again.');
-      if (e instanceof TypeError) throw new Error('No internet. Please check your internet.');
+      if (e instanceof TypeError) throw new Error('Please check your internet connection.');
       throw e;
     }
   }
@@ -1441,11 +1439,28 @@ Reply with JSON only and nothing else, for example: {"length":1,"relevance":2,"c
     applyAccent(accent);
   }
 
+  let lastNative = f.native.value; // values before the current change, restored on a language conflict
+  let lastLang = f.lang.value;
+
+  const formErrorEl = $('form-error');
+
+  function clearFormErrors() {
+    formErrorEl.textContent = '';
+    formErrorEl.hidden = true;
+  }
+
+  function showFormError(text) {
+    formErrorEl.textContent = text;
+    formErrorEl.hidden = false;
+  }
+
   function openSettings(firstRun) {
     const s = settings || {};
     f.key.value = s.apiKey || '';
     fillPreferences(s);
-    $('form-error').textContent = '';
+    lastNative = f.native.value;
+    lastLang = f.lang.value;
+    clearFormErrors();
     $('settings-intro').style.display = firstRun ? '' : 'none';
     $('settings-close').style.display = firstRun ? 'none' : '';
     $('settings-title').textContent = firstRun ? 'Welcome' : 'Settings';
@@ -1454,36 +1469,20 @@ Reply with JSON only and nothing else, for example: {"length":1,"relevance":2,"c
   }
   function closeSettings() {
     if (!settings) return; // first setup must be completed
-    applyAccent(settings.accent); // undo an unsaved color preview
+    applyAccent(settings.accent);
     settingsEl.classList.remove('open');
   }
 
-  slowerBtn.addEventListener('click', () => changeSpeed(-1));
-  fasterBtn.addEventListener('click', () => changeSpeed(1));
-  $('settings-btn').addEventListener('click', () => openSettings(false));
-  $('settings-close').addEventListener('click', closeSettings);
-  // Preview the color right away; it is only stored when Save is pressed
-  form.addEventListener('change', e => {
-    if (e.target.name === 'accent') applyAccent(e.target.value);
-  });
-  // Reset the form to defaults; nothing is stored until Save is pressed
-  $('settings-reset').addEventListener('click', () => {
-    fillPreferences({});
-    $('form-error').textContent = '';
-  });
-
-  form.addEventListener('submit', e => {
-    e.preventDefault();
+  // Save the form whenever anything changes; returns true if saved
+  function saveForm() {
     const apiKey = f.key.value.trim();
     if (!apiKey) {
-      $('form-error').textContent = 'Please write your OpenRouter key.';
-      f.key.focus();
-      return;
+      showFormError('Please write your OpenRouter key.');
+      return false;
     }
     if (f.native.value === f.lang.value) {
-      $('form-error').textContent = 'Please choose a different language to learn than your own language.';
-      f.lang.focus();
-      return;
+      showFormError('Please choose a different language to learn than your own language.');
+      return false;
     }
     settings = {
       apiKey,
@@ -1494,6 +1493,8 @@ Reply with JSON only and nothing else, for example: {"length":1,"relevance":2,"c
       speed: Number(f.speed.value),
       accent: form.elements.accent.value || DEFAULT_ACCENT,
     };
+    lastNative = f.native.value;
+    lastLang = f.lang.value;
     saveSettings(settings);
     applyAccent(settings.accent);
     applyHeader();
@@ -1507,7 +1508,35 @@ Reply with JSON only and nothing else, for example: {"length":1,"relevance":2,"c
       conversation = loadConversation(conversationLang);
     }
     if (switched || !conversation.length) renderAll();
-    settingsEl.classList.remove('open');
+    clearFormErrors();
+    if ($('settings-close').style.display === 'none') $('settings-close').style.display = '';
+    return true;
+  }
+
+  slowerBtn.addEventListener('click', () => changeSpeed(-1));
+  fasterBtn.addEventListener('click', () => changeSpeed(1));
+  $('settings-btn').addEventListener('click', () => openSettings(false));
+  $('settings-close').addEventListener('click', closeSettings);
+  form.addEventListener('change', e => {
+    if (e.target.name === 'accent') applyAccent(e.target.value);
+    // Picking the same language for both: keep the old value and show an error
+    const same = f.native.value === f.lang.value;
+    if (same && e.target === f.native) f.native.value = lastNative;
+    else if (same && e.target === f.lang) f.lang.value = lastLang;
+    if (same) {
+      showFormError('Please choose a different language to learn than your own language.');
+      return;
+    }
+    saveForm();
+    lastNative = f.native.value;
+    lastLang = f.lang.value;
+  });
+  form.addEventListener('submit', e => { e.preventDefault(); saveForm(); });
+  $('settings-reset').addEventListener('click', () => {
+    fillPreferences({});
+    lastNative = f.native.value;
+    lastLang = f.lang.value;
+    saveForm();
   });
 
   // ---------- Init ----------
