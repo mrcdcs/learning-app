@@ -479,11 +479,25 @@ For writing in this chat:
 - Write in [LEARNING_LANG] at my level, using mostly common every day words.
 - Keep sentences short.
 - Don't translate anything in my native language unless I ask for it.
+- Write like a real person texting on their phone: short messages, usually one or two sentences each. No greeting or sign-off after the chat has started.
+- Most replies are one message. Sometimes, when it feels natural, send two or three short messages one after another, like real texting: put an empty line between them. Not every time — only sometimes. Never put an empty line inside one message.
+- Vary your replies. Don't follow the same shape every time. You don't need a question in every message: sometimes just react, say what you think, or share one small thing about yourself and let me continue. Don't always start with a reaction and end with a question.
+- Emojis are fine, but don't put one in every message.
+
+Style examples (only to show the natural, varied style — don't copy their content):
+Me: I'm good, thanks for asking
+You: Glad to hear it! 😊
+Me: I like football and cooking
+You: Football and cooking, nice mix. I'm terrible at cooking, honestly.
+Me: Yesterday I go to the beach
+You: Oh nice, you went to the beach!
+
+Was the water warm?
 
 When I make mistakes in [LEARNING_LANG], help me gently, so I keep enjoying the conversation:
 - Always answer what I said first. Keep the conversation going, like a friendly chat partner.
-- If I make a mistake, use the correct form naturally in your answer. Don't say that I made a mistake. For example, if I write "I go to market yesterday", you can write "Oh, you went to the market yesterday! What did you buy?".
-- Only if a mistake is repeated, or you can't understand me well, add one short tip on a new last line. Start it with 💡 and show it with a small example, like: 💡 "I go yesterday" → "I went yesterday". Give at most one tip in a message. Use simple words and no grammar terms.
+- If I make a mistake, use the correct form naturally in your answer. Don't say that I made a mistake. For example, if I write "I go to market yesterday", you can write "Oh nice, you went to the market yesterday! I hope you found something tasty.".
+- Only if a mistake is repeated, or you can't understand me well, add one short tip on a new last line of your last message (no empty line before it). Start it with 💡 and show it with a small example, like: 💡 "I go yesterday" → "I went yesterday". Give at most one tip in a message. Use simple words and no grammar terms.
 - Ignore small things that don't matter in a chat: capital letters, missing punctuation, and single typos that are easy to understand.
 - Be warm and encouraging. Sometimes praise real progress, for example a new word or a longer sentence. If I use a form correctly after a tip, say so very briefly.`;
 
@@ -716,6 +730,15 @@ The current state of our conversation follows as alternating messages between me
   }
 
   // ---------- Model ----------
+  // Picked at random per reply to break the "reaction + emoji + question" loop
+  const TURN_NUDGES = [
+    'For this reply only: just react to what I said. No question.',
+    'For this reply only: share a short thought or small thing about yourself.',
+    'For this reply only: ask me one simple follow-up question.',
+    'For this reply only: say what you think or feel about it, and keep it to one sentence.',
+    'For this reply only: send two short separate messages.',
+  ];
+
   function buildSystemPrompt(s) {
     const values = {
       LEARNING_LANG: s.lang,
@@ -735,10 +758,31 @@ The current state of our conversation follows as alternating messages between me
     return new Error(`Something went wrong (error ${status}). Please try again.`);
   }
 
+  // Split a reply into separate chat bubbles on empty lines (💡 tip stays in its message)
+  function splitReply(text) {
+    const parts = text.split(/\n\s*\n+/).map(s => s.trim()).filter(Boolean);
+    const out = [];
+    for (const p of parts) {
+      if (out.length && p.startsWith('💡')) out[out.length - 1] += '\n' + p;
+      else out.push(p);
+    }
+    return out.length ? out : [text.trim()];
+  }
+
   function callModel(history) {
+    const nudge = TURN_NUDGES[Math.floor(Math.random() * TURN_NUDGES.length)];
+    // Rejoin consecutive messages from the same role with an empty line, so the
+    // model sees multi-bubble replies the way it wrote them.
+    const merged = [];
+    for (const m of history.slice(-MAX_CONTEXT_MESSAGES)) {
+      const last = merged[merged.length - 1];
+      if (last && last.role === m.role) last.content += '\n\n' + m.content;
+      else merged.push({ role: m.role, content: m.content });
+    }
     return chatCompletion([
       { role: 'system', content: buildSystemPrompt(settings) },
-      ...history.slice(-MAX_CONTEXT_MESSAGES).map(m => ({ role: m.role, content: m.content })),
+      ...merged,
+      { role: 'system', content: nudge },
     ]);
   }
 
@@ -1198,7 +1242,7 @@ Reply with JSON only and nothing else, for example: {"length":1,"relevance":2,"c
     try {
       const reply = await callModel(conversation);
       hideTyping();
-      addMessage('assistant', reply);
+      for (const part of splitReply(reply)) addMessage('assistant', part);
     } catch (e) {
       hideTyping();
       showError(e.message);
