@@ -371,15 +371,18 @@
     <div class="field">
       <label for="f-native">My language</label>
       <select id="f-native">
-        <option value="Vietnamese" selected>Vietnamese</option>
+        <option value="Vietnamese" selected>🇻🇳 Vietnamese</option>
+        <option value="English">🇬🇧 English</option>
+        <option value="German">🇩🇪 German</option>
       </select>
     </div>
 
     <div class="field">
       <label for="f-lang">I want to learn</label>
       <select id="f-lang">
-        <option value="English" selected>English</option>
-        <option value="German">German</option>
+        <option value="English" selected>🇬🇧 English</option>
+        <option value="German">🇩🇪 German</option>
+        <option value="Vietnamese">🇻🇳 Vietnamese</option>
       </select>
     </div>
 
@@ -500,14 +503,19 @@ When I make mistakes in ${lang}, help me gently so I keep enjoying the conversat
   }
 
   const LANGS = {
-    // voice = Fish Audio voice ID (https://fish.audio): "Sarah" and "Christa deutsch"
-    English: { flag: '🇬🇧', title: 'English Buddy', hello: 'Hello!', voice: '933563129e564b19a115bedd57b7406a' },
-    German:  { flag: '🇩🇪', title: 'Deutsch-Buddy', hello: 'Hallo!', voice: '88b18e0d81474a0ca08e2ea6f9df5ff4' },
+    // voice = Fish Audio voice ID (https://fish.audio): "Sarah", "Christa deutsch" and "Thu Hà"
+    English:    { flag: '🇬🇧', title: 'English Buddy', hello: 'Hello!', voice: '933563129e564b19a115bedd57b7406a', code: 'en' },
+    German:     { flag: '🇩🇪', title: 'Deutsch-Buddy', hello: 'Hallo!', voice: '88b18e0d81474a0ca08e2ea6f9df5ff4', code: 'de' },
+    Vietnamese: { flag: '🇻🇳', title: 'Vietnamese Buddy', hello: 'Xin chào!', voice: 'f39f37c50b7b43959d01e5ec9747affe', code: 'vi' },
   };
 
   const learnLang = lang => (LANGS[lang] ? lang : 'English');
 
-  const NATIVE_LANGS = { Vietnamese: { code: 'vi' } };
+  const NATIVE_LANGS = {
+    Vietnamese: { code: 'vi' },
+    English: { code: 'en' },
+    German: { code: 'de' },
+  };
   const nativeLang = lang => (NATIVE_LANGS[lang] ? lang : 'Vietnamese');
 
   const ACCENTS = ['lavender', 'coral', 'mint', 'yellow', 'peach', 'orchid'];
@@ -711,7 +719,7 @@ When I make mistakes in ${lang}, help me gently so I keep enjoying the conversat
     const lang = LANGS[settings?.lang] || LANGS.English;
     $('chat-title').textContent = lang.title;
     document.title = lang.title;
-    document.documentElement.lang = settings?.lang === 'German' ? 'de' : 'en';
+    document.documentElement.lang = (LANGS[settings?.lang] || LANGS.English).code;
     inputEl.lang = document.documentElement.lang;
   }
   function applyAccent(name) {
@@ -905,6 +913,12 @@ When I make mistakes in ${lang}, help me gently so I keep enjoying the conversat
     try {
       const speed = SPEEDS.includes(settings.speed) ? settings.speed : DEFAULT_SPEED;
       const voice = (LANGS[settings.lang] || LANGS.English).voice;
+      if (!voice) {
+        player = null;
+        setSpeakState(btn, 'idle');
+        showToolsError('Read aloud is not available for this language yet.', () => speak(text, btn));
+        return;
+      }
       const key = voice + '|' + speed + '|' + text;
       let buffer = audioCache.get(key);
       if (!buffer) {
@@ -991,7 +1005,7 @@ When I make mistakes in ${lang}, help me gently so I keep enjoying the conversat
     if (tools) return;
     inputEl.blur(); // close the phone keyboard
     tools = { m, opener, restoreFocus: viaKeyboard };
-    toolsTextEl.lang = settings?.lang === 'German' ? 'de' : 'en';
+    toolsTextEl.lang = (LANGS[settings?.lang] || LANGS.English).code;
     tools.tokens = renderToolsText(plainText(m.content));
     toolsTextEl.scrollTop = 0;
     explainEl.hidden = true;
@@ -1324,8 +1338,8 @@ Reply with JSON only and nothing else, for example: {"length":1,"relevance":2,"c
 
   // Fill the learning preferences (everything except the API key)
   function fillPreferences(s) {
-    f.native.value = s.native || 'Vietnamese';
-    f.lang.value = s.lang || 'English';
+    f.native.value = nativeLang(s.native);
+    f.lang.value = learnLang(s.lang);
     f.topics.value = s.topics ?? '';
     f.effort.value = EFFORT_GOALS[s.effort] ? s.effort : DEFAULT_EFFORT;
     f.speed.value = String(SPEEDS.includes(s.speed) ? s.speed : DEFAULT_SPEED);
@@ -1371,10 +1385,15 @@ Reply with JSON only and nothing else, for example: {"length":1,"relevance":2,"c
       f.key.focus();
       return;
     }
+    if (f.native.value === f.lang.value) {
+      $('form-error').textContent = 'Please choose a different language to learn than your own language.';
+      f.lang.focus();
+      return;
+    }
     settings = {
       apiKey,
-      native: f.native.value,
-      lang: f.lang.value,
+      native: nativeLang(f.native.value),
+      lang: learnLang(f.lang.value),
       topics: f.topics.value.trim(),
       effort: EFFORT_GOALS[f.effort.value] ? f.effort.value : DEFAULT_EFFORT,
       speed: Number(f.speed.value),
